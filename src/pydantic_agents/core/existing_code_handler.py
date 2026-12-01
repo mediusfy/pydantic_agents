@@ -22,7 +22,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
@@ -229,37 +229,66 @@ async def _run_test_engineer(result: ExistingCodeResult, recorder: StageEventRec
     return []
 
 
+@dataclass(frozen=True)
+class _GateVerdict:
+    """What a gate's outcome means once its values have been folded into the result."""
+
+    ok: bool
+    feedback: list[str]
+    status: str
+    detail: str = ""
+
+
+def _apply_gate_outcome(
+    result: ExistingCodeResult,
+    recorder: StageEventRecorderPort,
+    attempt: int,
+    stage_name: str,
+    outcome: Any,
+    apply_fields: Callable[[ExistingCodeResult, Any], _GateVerdict],
+    error_label: str,
+) -> tuple[bool, list[str]]:
+    """Fold a gate's outcome (a value with its duration, or the exception it raised) into the result.
+
+    ``apply_fields`` unpacks the gate's value, writes it onto ``result`` and returns the verdict used for the
+    stage event. Returns (gate passed, gate feedback).
+    """
+    if isinstance(outcome, BaseException):
+        recorder.record(result.run_id, stage_name, attempt, "error", 0, str(outcome))
+        return False, [f"{error_label} exception: {outcome}"]
+    value, duration_ms = outcome
+    verdict = apply_fields(result, value)
+    recorder.record(result.run_id, stage_name, attempt, verdict.status, duration_ms, verdict.detail)
+    return verdict.ok, verdict.feedback
+
+
+def _quality_gate_fields(result: ExistingCodeResult, value: Any) -> _GateVerdict:
+    passed, score, feedback = value
+    result.quality_gate_score = score
+    result.quality_gate_feedback = feedback
+    return _GateVerdict(passed, feedback, "passed" if passed else "failed", "; ".join(feedback))
+
+
+def _review_fields(result: ExistingCodeResult, value: Any) -> _GateVerdict:
+    approved, risk, feedback = value
+    result.review_risk = risk
+    if not approved:
+        result.errors.extend(feedback)  # an approved review's remarks are not errors for the next attempt
+    return _GateVerdict(approved, feedback, "approved" if approved else "rejected", f"risk={risk}")
+
+
 def _apply_quality_gate_outcome(
     result: ExistingCodeResult, recorder: StageEventRecorderPort, attempt: int, outcome: Any
 ) -> tuple[bool, list[str]]:
     """Fold the quality gate's outcome (a value with its duration, or the exception it raised) into the result."""
-    if isinstance(outcome, BaseException):
-        recorder.record(result.run_id, "quality_gate", attempt, "error", 0, str(outcome))
-        return False, [f"Quality Gate exception: {outcome}"]
-    (passed, score, feedback), duration_ms = outcome
-    result.quality_gate_score = score
-    result.quality_gate_feedback = feedback
-    recorder.record(
-        result.run_id, "quality_gate", attempt, "passed" if passed else "failed", duration_ms, "; ".join(feedback)
-    )
-    return passed, feedback
+    return _apply_gate_outcome(result, recorder, attempt, "quality_gate", outcome, _quality_gate_fields, "Quality Gate")
 
 
 def _apply_review_outcome(
     result: ExistingCodeResult, recorder: StageEventRecorderPort, attempt: int, outcome: Any
 ) -> tuple[bool, list[str]]:
     """Fold the code review's outcome into the result; its feedback is kept as errors even when it approves."""
-    if isinstance(outcome, BaseException):
-        recorder.record(result.run_id, "review", attempt, "error", 0, str(outcome))
-        return False, [f"Code Review exception: {outcome}"]
-    (approved, risk, feedback), duration_ms = outcome
-    result.review_risk = risk
-    recorder.record(
-        result.run_id, "review", attempt, "approved" if approved else "rejected", duration_ms, f"risk={risk}"
-    )
-    if not approved:
-        result.errors.extend(feedback)  # an approved review's remarks are not errors for the next attempt
-    return approved, feedback
+    return _apply_gate_outcome(result, recorder, attempt, "review", outcome, _review_fields, "Code Review")
 
 
 async def _run_gates(

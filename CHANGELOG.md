@@ -189,6 +189,10 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- The existing-code pipeline's two gate-outcome handlers (`_apply_quality_gate_outcome`, `_apply_review_outcome` in
+  `core/existing_code_handler.py`) now share one `_apply_gate_outcome` helper that does the exception check, duration
+  handling and stage-event recording once, with each gate supplying only its result-field assignment and verdict. No
+  behaviour change; a new gate gets the same recording semantics for free.
 - `uv sync --extra vector` (i.e. `make install`) now installs the CPU-only build of `torch` instead of the default
   PyPI CUDA build. `pyproject.toml` gains an explicit `[[tool.uv.index]]` for `https://download.pytorch.org/whl/cpu`
   with `[tool.uv.sources]` mapping `torch` to it, and declares `torch>=2.14,<2.15` directly in the `vector` extra
