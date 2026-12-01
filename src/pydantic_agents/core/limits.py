@@ -1,6 +1,7 @@
 """Shared run limits: LLM concurrency limiter, per-agent & pipeline usage caps, model settings & retry policy."""
 
 import asyncio
+import re
 import weakref
 from contextvars import ContextVar
 from typing import Any
@@ -113,9 +114,36 @@ def record_pipeline_usage(pipeline_usage: RunUsage | None, result: Any, *, share
         pipeline_usage.requests += reqs
 
 
+_LIMIT_RE = re.compile(r"current limit:\s*(\d+).*?remaining:\s*(\d+)", re.IGNORECASE | re.DOTALL)
+# OpenAI-style wording ("Limit 30000, Requested 45000"): a request bigger than the whole limit.
+_REQUESTED_RE = re.compile(r"limit\s*(\d+),\s*requested\s*(\d+)", re.IGNORECASE)
+
+
+def is_oversize_rate_limit(exc: BaseException) -> bool:
+    """True for a 429 whose bucket is still full (remaining >= limit): the request alone exceeds the limit.
+
+    LiteLLM reports "Current limit: N, Remaining: M"; with M >= N nothing was consumed, so no wait or retry can help.
+    OpenAI-style "Limit N, Requested M" with M > N is the same condition. Any other wording is treated as a normal,
+    retryable rate limit: guessing "oversize" from unknown text would turn a real transient 429 into a hard failure.
+    """
+    if not isinstance(exc, ModelHTTPError) or exc.status_code != 429:
+        return False
+    text = f"{exc.body} {exc.message}" if hasattr(exc, "message") else str(exc.body)
+    if (match := _LIMIT_RE.search(text)) is not None:
+        return int(match.group(2)) >= int(match.group(1))
+    if (match := _REQUESTED_RE.search(text)) is not None:
+        return int(match.group(2)) > int(match.group(1))
+    return False
+
+
 def is_transient_error(exc: BaseException) -> bool:
-    """Retry rate limits, 5xx and connection failures; never timeouts (a retry would just burn another full timeout)."""
+    """Retry rate limits, 5xx and connection failures; never timeouts (a retry would just burn another full timeout).
+
+    A 429 that the request itself caused (``is_oversize_rate_limit``) is not retried: it would fail identically.
+    """
     if isinstance(exc, TimeoutError):
+        return False
+    if is_oversize_rate_limit(exc):
         return False
     if isinstance(exc, ModelHTTPError):
         return exc.status_code in _RETRYABLE_STATUS

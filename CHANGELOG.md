@@ -12,6 +12,13 @@ fresh **Unreleased** section above it.
 ## [Unreleased]
 
 ### Added
+- Per-request message-history cap (`core/history_cap.py`, `AGENT_REQUEST_TOKEN_BUDGET`, default `150,000` tokens): a
+  history processor attached by `PydanticAIAgentProvider.run_agent` shrinks the oldest (then, last resort, newest) tool
+  results before each model request, so a long tool loop can no longer resend a context bigger than the gateway's
+  500k-token limit. `cap_prompt` only bounded the first prompt.
+- `is_oversize_rate_limit`: a LiteLLM 429 whose bucket is still full (`Remaining >= Current limit`) means the request
+  alone is too big, so `is_transient_error` no longer retries it.
+- **Breaking default:** `AGENT_TOTAL_TOKENS_LIMIT` lowered from `2,000,000` to `1,000,000` tokens per agent run.
 - Pipeline-wide cumulative `RunUsage` ceilings (`PIPELINE_TOTAL_TOKENS_LIMIT`, default `8,000,000` tokens;
   `PIPELINE_REQUEST_LIMIT`, default `250` requests), `AgentRegistry.run_subagent()`, A2A delegation cycle detection,
   and per-parent child delegation concurrency (`MAX_CONCURRENT_CHILD_DELEGATIONS`, default `2`) (`BP-F10`, `BP-T4`,

@@ -9,6 +9,7 @@ import logfire
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from pydantic_agents.core import platform_metrics
+from pydantic_agents.core.history_cap import ensure_history_cap
 from pydantic_agents.core.limits import (
     check_pipeline_budget,
     is_transient_error,
@@ -150,6 +151,7 @@ class PydanticAIAgentProvider(AgentProviderPort):
         pipe_usage = pipeline_usage_var.get()
         check_pipeline_budget(pipe_usage)
         prompt = cap_prompt(agent_name, prompt)
+        ensure_history_cap(agent)
 
         @retry(
             stop=stop_after_attempt(settings.agent_transport_attempts),

@@ -122,7 +122,12 @@ class Settings(BaseSettings):
     agent_request_limit: int = 40
     # Cumulative input+output tokens per run: every request resends its context, so this is much larger than any
     # single response (the database agent caps one response at 8192 tokens).
-    agent_total_tokens_limit: int = 2_000_000
+    agent_total_tokens_limit: int = 1_000_000
+    # Token budget for ONE model request including the resent message history (core/history_cap.py). Old tool
+    # results are shrunk to fit; keep it well under the gateway's per-request/TPM limit (500k on the LiteLLM key).
+    # An ESTIMATE: counted in characters via agent_prompt_chars_per_token (~4), which undercounts token-dense
+    # code/JSON, so the 150k default leaves a wide margin below 500k. 0 disables the cap.
+    agent_request_token_budget: int = 150_000
     # Cumulative token and request ceilings across an entire pipeline execution (shared across stages and retries via
     # core/limits.py::pipeline_usage_var and persisted on PipelineState across checkpoints). 0 disables a ceiling.
     pipeline_total_tokens_limit: int = 8_000_000
