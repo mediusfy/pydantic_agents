@@ -13,6 +13,7 @@ shrunk only as a last resort, so the model normally sees the latest tool results
 
 import dataclasses
 import logging
+import threading
 from typing import Any
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
@@ -25,8 +26,10 @@ logger = logging.getLogger(__name__)
 _PROTECTED_TAIL = 2
 # A shrunk tool result keeps at least this many characters (head only) plus the notice.
 _MIN_KEPT_CHARS = 500
+# Share of a shrunk result kept from its head; the rest is kept from its tail (errors and summaries sit at the end).
+_HEAD_SHARE = 0.7
 # Room for the truncation notice appended to a shrunk result, so the notice itself does not leave us over budget.
-_NOTICE_RESERVE = 150
+_NOTICE_RESERVE = 250
 
 
 def _budget_chars() -> int:
@@ -58,8 +61,13 @@ def _message_chars(message: ModelMessage) -> int:
 def _shrunk(part: ToolReturnPart, keep: int) -> ToolReturnPart:
     text = part.model_response_str()
     dropped = len(text) - keep
-    notice = f"\n... (TRUNCATED: {dropped} characters of this tool result were dropped to fit the request budget)"
-    return dataclasses.replace(part, content=text[:keep] + notice)
+    head = int(keep * _HEAD_SHARE)
+    tail = keep - head
+    notice = (
+        f"\n... (TRUNCATED: {dropped} characters from the middle of this tool result were dropped to fit the "
+        "request budget; call the tool again with a narrower query if the missing part matters) ...\n"
+    )
+    return dataclasses.replace(part, content=text[:head] + notice + (text[len(text) - tail :] if tail else ""))
 
 
 def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: int) -> int:
@@ -123,8 +131,17 @@ def cap_message_history(messages: list[ModelMessage]) -> list[ModelMessage]:
     return out
 
 
+_attach_lock = threading.Lock()
+
+
 def ensure_history_cap(agent: Any) -> None:
-    """Attach ``cap_message_history`` to ``agent`` once (idempotent; ignores objects without a processor list)."""
+    """Attach ``cap_message_history`` to ``agent`` once (idempotent; ignores objects without a processor list).
+
+    The check-and-append is locked so agents shared across threads never get the processor twice.
+    """
     processors = getattr(agent, "history_processors", None)
-    if isinstance(processors, list) and cap_message_history not in processors:
-        processors.append(cap_message_history)
+    if not isinstance(processors, list):
+        return
+    with _attach_lock:
+        if cap_message_history not in processors:
+            processors.append(cap_message_history)

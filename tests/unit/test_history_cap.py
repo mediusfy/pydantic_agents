@@ -67,6 +67,9 @@ def test_cap_prefers_shrinking_old_results_over_newest(monkeypatch):
         (ModelHTTPError(429, "m", body="Limit type: tokens. Current limit: 500000, Remaining: 1200."), False),
         (ModelHTTPError(429, "m", body=None), False),
         (ModelHTTPError(500, "m", body="Current limit: 5, Remaining: 5"), False),
+        (ModelHTTPError(429, "m", body="Request too large. Limit 30000, Requested 45000."), True),
+        (ModelHTTPError(429, "m", body="Rate limit reached. Limit 30000, Requested 1000."), False),
+        (ModelHTTPError(429, "m", body="Too many requests, slow down"), False),
         (ValueError("x"), False),
     ],
 )
@@ -86,3 +89,36 @@ def test_ensure_history_cap_is_idempotent():
     ensure_history_cap(a)
     assert a.history_processors == [cap_message_history]
     ensure_history_cap(object())  # no attribute: ignored
+
+
+@pytest.mark.parametrize(
+    "huge",
+    [
+        ModelRequest(parts=[UserPromptPart(content="u" * 100_000)]),
+        ModelResponse(parts=[TextPart(content="t" * 100_000)]),
+    ],
+)
+def test_still_over_budget_when_nothing_is_shrinkable(monkeypatch, caplog, huge):
+    """No tool results to shrink: history comes back intact and the over-budget warning is logged."""
+    monkeypatch.setattr(settings, "agent_request_token_budget", 1_000)
+    msgs = [huge, ModelRequest(parts=[UserPromptPart(content="go")])]
+    with caplog.at_level("WARNING"):
+        out = cap_message_history(msgs)
+    assert _chars(out) == _chars(msgs)
+    assert "still over" in caplog.text
+
+
+def test_shrunk_result_keeps_head_and_tail(monkeypatch):
+    monkeypatch.setattr(settings, "agent_request_token_budget", 1_000)
+    big = "HEAD" + "x" * 20_000 + "TAIL"
+    msgs = [
+        ModelRequest(parts=[UserPromptPart(content="task")]),
+        ModelResponse(parts=[ToolCallPart(tool_name="t", args={}, tool_call_id="c0")]),
+        ModelRequest(parts=[ToolReturnPart(tool_name="t", content=big, tool_call_id="c0")]),
+        ModelResponse(parts=[ToolCallPart(tool_name="t", args={}, tool_call_id="c1")]),
+        ModelRequest(parts=[ToolReturnPart(tool_name="t", content="ok", tool_call_id="c1")]),
+    ]
+    shrunk = cap_message_history(msgs)[2].parts[0].content
+    assert shrunk.startswith("HEAD")
+    assert shrunk.endswith("TAIL")
+    assert "TRUNCATED" in shrunk

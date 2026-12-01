@@ -125,7 +125,8 @@ class Settings(BaseSettings):
     agent_total_tokens_limit: int = 1_000_000
     # Token budget for ONE model request including the resent message history (core/history_cap.py). Old tool
     # results are shrunk to fit; keep it well under the gateway's per-request/TPM limit (500k on the LiteLLM key).
-    # Counted in characters via agent_prompt_chars_per_token. 0 disables the cap.
+    # An ESTIMATE: counted in characters via agent_prompt_chars_per_token (~4), which undercounts token-dense
+    # code/JSON, so the 150k default leaves a wide margin below 500k. 0 disables the cap.
     agent_request_token_budget: int = 150_000
     # Cumulative token and request ceilings across an entire pipeline execution (shared across stages and retries via
     # core/limits.py::pipeline_usage_var and persisted on PipelineState across checkpoints). 0 disables a ceiling.
