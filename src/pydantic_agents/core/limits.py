@@ -125,7 +125,7 @@ def is_oversize_rate_limit(exc: BaseException) -> bool:
     if not isinstance(exc, ModelHTTPError) or exc.status_code != 429:
         return False
     match = _LIMIT_RE.search(f"{exc.body} {exc.message}" if hasattr(exc, "message") else str(exc.body))
-    return bool(match) and int(match.group(2)) >= int(match.group(1))
+    return match is not None and int(match.group(2)) >= int(match.group(1))
 
 
 def is_transient_error(exc: BaseException) -> bool:

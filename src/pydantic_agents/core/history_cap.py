@@ -81,8 +81,9 @@ def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: in
             keep = max(_MIN_KEPT_CHARS, size - (total - budget) - _NOTICE_RESERVE)
             if size <= _MIN_KEPT_CHARS or keep >= size:
                 continue
-            new_parts[j] = _shrunk(part, keep)
-            total -= size - len(new_parts[j].model_response_str())
+            shrunk = _shrunk(part, keep)
+            new_parts[j] = shrunk
+            total -= size - len(shrunk.model_response_str())
             changed = True
         if changed:
             out[i] = dataclasses.replace(msg, parts=new_parts)
