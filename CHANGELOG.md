@@ -11,7 +11,7 @@ fresh **Unreleased** section above it.
 
 ## [Unreleased]
 
-- Mirror and pin unchanged production base-image versions and BuildKit so the real image smoke gate does not depend on Docker Hub authentication.
+- Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
 - Add comment-only PR Pipeline reviews through the pinned organization wrapper; keep existing CI and deterministic checks.

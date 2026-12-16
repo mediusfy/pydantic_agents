@@ -376,7 +376,7 @@ def test_dockerfile_pins_go_126_frontend_tools_bubblewrap_and_readonly_opt():
     dockerfile = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text(encoding="utf-8")
 
     go_stage = next(line for line in dockerfile.splitlines() if line.endswith(" AS gotoolchain"))
-    assert go_stage.startswith(f"FROM mirror.gcr.io/library/golang:{settings.go_version}-bookworm@sha256:")
+    assert go_stage.startswith(f"FROM public.ecr.aws/docker/library/golang:{settings.go_version}-bookworm@sha256:")
     digest = go_stage.split("@sha256:", 1)[1].split()[0]
     assert len(digest) == 64 and all(char in "0123456789abcdef" for char in digest)
     assert "bubblewrap" in dockerfile
