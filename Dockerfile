@@ -1,15 +1,14 @@
-# syntax=docker/dockerfile:1.7
 # Toolchains the agents shell out to: `go mod init/tidy/build/vet/test` (Go 1.26, matching
 # settings.go_version) and pinned offline `eslint` / `vue-tsc` / `vitest` (frontend & test runners).
-FROM golang:1.26-bookworm AS gotoolchain
-FROM node:22-bookworm-slim AS nodetoolchain
+FROM public.ecr.aws/docker/library/golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS gotoolchain
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS nodetoolchain
 RUN npm install -g --ignore-scripts --no-audit --no-fund \
     eslint@9.39.5 \
     typescript@5.9.3 \
     vue-tsc@3.3.14 \
     vitest@4.1.12
 
-FROM python:3.12-slim-bookworm
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
