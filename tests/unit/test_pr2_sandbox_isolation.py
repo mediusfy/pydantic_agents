@@ -375,7 +375,10 @@ async def test_validate_frontend_code_isolates_cwd_and_reaps_timeouts(monkeypatc
 def test_dockerfile_pins_go_126_frontend_tools_bubblewrap_and_readonly_opt():
     dockerfile = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text(encoding="utf-8")
 
-    assert f"FROM golang:{settings.go_version}-bookworm AS gotoolchain" in dockerfile
+    go_stage = next(line for line in dockerfile.splitlines() if line.endswith(" AS gotoolchain"))
+    assert go_stage.startswith(f"FROM mirror.gcr.io/library/golang:{settings.go_version}-bookworm@sha256:")
+    digest = go_stage.split("@sha256:", 1)[1].split()[0]
+    assert len(digest) == 64 and all(char in "0123456789abcdef" for char in digest)
     assert "bubblewrap" in dockerfile
     for pkg in ("eslint@9.39.5", "typescript@5.9.3", "vue-tsc@3.3.14", "vitest@4.1.12"):
         assert pkg in dockerfile

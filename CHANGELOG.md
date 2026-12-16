@@ -11,6 +11,8 @@ fresh **Unreleased** section above it.
 
 ## [Unreleased]
 
+- Mirror and pin unchanged production base-image versions and BuildKit so the real image smoke gate does not depend on Docker Hub authentication.
+
 ### Added
 - Add comment-only PR Pipeline reviews through the pinned organization wrapper; keep existing CI and deterministic checks.
 - Per-request message-history cap (`core/history_cap.py`, `AGENT_REQUEST_TOKEN_BUDGET`, default `150,000` tokens): a
