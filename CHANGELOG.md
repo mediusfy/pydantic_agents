@@ -12,6 +12,7 @@ fresh **Unreleased** section above it.
 ## [Unreleased]
 
 ### Added
+- Add comment-only PR Pipeline reviews through the pinned organization wrapper; keep existing CI and deterministic checks.
 - Per-request message-history cap (`core/history_cap.py`, `AGENT_REQUEST_TOKEN_BUDGET`, default `150,000` tokens): a
   history processor attached by `PydanticAIAgentProvider.run_agent` shrinks the oldest (then, last resort, newest) tool
   results before each model request, so a long tool loop can no longer resend a context bigger than the gateway's
