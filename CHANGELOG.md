@@ -11,8 +11,6 @@ fresh **Unreleased** section above it.
 
 ## [Unreleased]
 
-- Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
-
 ### Added
 - Per-request message-history cap (`core/history_cap.py`, `AGENT_REQUEST_TOKEN_BUDGET`, default `150,000` tokens): a
   history processor attached by `PydanticAIAgentProvider.run_agent` shrinks the oldest (then, last resort, newest) tool
@@ -345,6 +343,7 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 - **Hidden `AsyncOpenAI(max_retries=2)` 3x retry amplification, unguarded private sub-agents, and retired CrewAI /
   AutoGen / `composite` bridges (`BP-F4`, `BP-F10`, `BP-F12`, `F-FRM-01`, `F-FRM-02`).** `models/factory.py` now
   passes an explicit `AsyncOpenAI(..., max_retries=0)` client to `OpenAIProvider` and `DeepSeekProvider` so timeouts
