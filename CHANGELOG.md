@@ -343,7 +343,7 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
-- Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
+- Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches. (#95).
 - **Hidden `AsyncOpenAI(max_retries=2)` 3x retry amplification, unguarded private sub-agents, and retired CrewAI /
   AutoGen / `composite` bridges (`BP-F4`, `BP-F10`, `BP-F12`, `F-FRM-01`, `F-FRM-02`).** `models/factory.py` now
   passes an explicit `AsyncOpenAI(..., max_retries=0)` client to `OpenAIProvider` and `DeepSeekProvider` so timeouts
