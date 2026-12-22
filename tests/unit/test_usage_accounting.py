@@ -154,3 +154,14 @@ async def test_a_failed_child_keeps_its_tokens_in_its_own_row(rows):
     assert by_agent["child"]["success"] is False
     assert by_agent["child"]["input_tokens"] > 0
     assert by_agent["parent"]["input_tokens"] + by_agent["child"]["input_tokens"] == total.input_tokens
+
+
+async def test_a_hung_metric_write_is_abandoned_with_a_warning(monkeypatch, caplog):
+    async def hang(agent, **kwargs):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(provider_module.platform_metrics, "record_call", hang)
+    monkeypatch.setattr(provider_module, "RECORD_WRITE_TIMEOUT_SECONDS", 0.05)
+    with caplog.at_level("WARNING"), anyio.fail_after(5):
+        await provider_module._record_metric("review", 0.0, None, None, None)
+    assert "timed out" in caplog.text

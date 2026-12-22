@@ -24,7 +24,7 @@ from pydantic_agents.core.limits import (
 )
 from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.settings import settings
-from pydantic_agents.core.telemetry import telemetry
+from pydantic_agents.core.telemetry import RECORD_WRITE_TIMEOUT_SECONDS, telemetry
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +32,6 @@ logger = logging.getLogger(__name__)
 # weighs more because the assembled input puts retrieved context first and the actual task last (see
 # mcp_server.run_agent_by_name), and a model that loses the task answers the wrong question confidently.
 _HEAD_SHARE = 0.3
-
-# Longest a platform_metrics write may delay the end of a run (it is shielded from cancellation, so it needs a bound).
-_METRIC_WRITE_TIMEOUT_SECONDS = 10.0
 
 
 def prompt_char_budget() -> int:
@@ -134,7 +131,7 @@ async def _record_metric(
     # Bounded inside the shield: a hung database must not hold up the cancellation indefinitely.
     with (
         anyio.CancelScope(shield=True),
-        anyio.move_on_after(_METRIC_WRITE_TIMEOUT_SECONDS),
+        anyio.move_on_after(RECORD_WRITE_TIMEOUT_SECONDS) as scope,
         contextlib.suppress(Exception),
     ):
         await platform_metrics.record_call(
@@ -147,6 +144,8 @@ async def _record_metric(
             cost_usd=platform_metrics.estimate_cost_usd(agent_name, in_tokens, out_tokens),
             verdict=platform_metrics.verdict_of(result) if result is not None else None,
         )
+    if scope.cancelled_caught:
+        logger.warning("platform_metrics write for agent '%s' timed out; the row is lost", agent_name)
 
 
 class AgentProviderPort(ABC):
