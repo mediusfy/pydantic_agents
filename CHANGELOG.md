@@ -356,7 +356,8 @@ fresh **Unreleased** section above it.
 - A run cancelled through an anyio cancel scope (an MCP client that disconnected or timed out) now writes its
   platform_metrics row and telemetry line: both writes are shielded from cancellation.
 - Market, news and weather tools from the retired personal agents are no longer attached to SDLC agents (they were
-  registered under `search`, `web` and `planning`). `read_file`, `list_dir`, `search_codebase` and `search_files` are
+  registered under `search`, `web` and `planning`; they are now under `finance`, `pricing`, `news` and `travel`, so a
+  custom agent that wants them must list those categories). `read_file`, `list_dir`, `search_codebase` and `search_files` are
   hidden from the model while the sandbox root is empty, as it is on the deployed server.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches. (#95).
 - **Hidden `AsyncOpenAI(max_retries=2)` 3x retry amplification, unguarded private sub-agents, and retired CrewAI /

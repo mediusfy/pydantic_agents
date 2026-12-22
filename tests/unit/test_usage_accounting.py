@@ -83,3 +83,74 @@ async def test_a_run_cancelled_by_its_client_still_records_a_failure(rows):
         )
 
     assert [(r["agent"], r["success"]) for r in rows] == [("review", False)]
+
+
+def _text_model(text: str) -> FunctionModel:
+    return FunctionModel(lambda _messages, _info: ModelResponse(parts=[TextPart(content=text)]))
+
+
+def _delegating_model(tool: str) -> FunctionModel:
+    def model(messages, info: AgentInfo) -> ModelResponse:
+        if len(messages) == 1:
+            return ModelResponse(parts=[ToolCallPart(tool_name=tool, args={}, tool_call_id="c1")])
+        return ModelResponse(parts=[TextPart(content=f"{tool} done")])
+
+    return FunctionModel(model)
+
+
+async def test_nested_delegation_rows_sum_to_the_shared_total(rows):
+    reg = AgentRegistry()
+    top, mid = Agent(_delegating_model("ask_mid")), Agent(_delegating_model("ask_leaf"))
+
+    @top.tool
+    async def ask_mid(ctx: RunContext[None]) -> str:
+        return str((await reg.run("mid", "mid " * 40, usage=ctx.usage)).output)
+
+    @mid.tool
+    async def ask_leaf(ctx: RunContext[None]) -> str:
+        return str((await reg.run("leaf", "leaf " * 40, usage=ctx.usage)).output)
+
+    reg.register("top", top, ["top_cap"])
+    reg.register("mid", mid, ["mid_cap"])
+    reg.register("leaf", Agent(_text_model("leaf answer " * 10)), ["leaf_cap"])
+    total = (await reg.run("top", "go " * 30)).usage()
+
+    assert {r["agent"] for r in rows} == {"top", "mid", "leaf"}
+    assert all(r["input_tokens"] > 0 for r in rows)
+    assert sum(r["input_tokens"] for r in rows) == total.input_tokens
+    assert sum(r["output_tokens"] for r in rows) == total.output_tokens
+
+
+async def test_a_failed_child_keeps_its_tokens_in_its_own_row(rows):
+    reg = AgentRegistry()
+    parent = Agent(_delegating_model("ask_child"))
+    calls = {"n": 0}
+
+    def flaky(messages, info: AgentInfo) -> ModelResponse:
+        calls["n"] += 1
+        if calls["n"] == 1:  # one request that counts, then a failure
+            return ModelResponse(parts=[ToolCallPart(tool_name="noop", args={}, tool_call_id="x")])
+        raise RuntimeError("child broke")
+
+    child = Agent(FunctionModel(flaky))
+
+    @child.tool_plain
+    def noop() -> str:
+        return "ok"
+
+    @parent.tool
+    async def ask_child(ctx: RunContext[None]) -> str:
+        try:
+            await reg.run("child", "help " * 40, usage=ctx.usage)
+        except RuntimeError as exc:
+            return f"child failed: {exc}"
+        return "unexpected"
+
+    reg.register("parent", parent, ["parent_cap"])
+    reg.register("child", child, ["child_cap"])
+    total = (await reg.run("parent", "go " * 30)).usage()
+
+    by_agent = {r["agent"]: r for r in rows}
+    assert by_agent["child"]["success"] is False
+    assert by_agent["child"]["input_tokens"] > 0
+    assert by_agent["parent"]["input_tokens"] + by_agent["child"]["input_tokens"] == total.input_tokens

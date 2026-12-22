@@ -53,7 +53,7 @@ class Telemetry:
             try:
                 # Shielded: a run cancelled through an anyio cancel scope (an MCP client that disconnected or timed
                 # out) would otherwise cancel this write too, and the failure would leave no trace.
-                with anyio.CancelScope(shield=True):
+                with anyio.CancelScope(shield=True), anyio.move_on_after(10):
                     await self.log_call(agent_name, duration, success)
             except Exception as e:
                 logger.warning("Telemetry logging failed for %s: %s", agent_name, e)

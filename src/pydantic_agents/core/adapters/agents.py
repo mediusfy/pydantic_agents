@@ -33,6 +33,9 @@ logger = logging.getLogger(__name__)
 # mcp_server.run_agent_by_name), and a model that loses the task answers the wrong question confidently.
 _HEAD_SHARE = 0.3
 
+# Longest a platform_metrics write may delay the end of a run (it is shielded from cancellation, so it needs a bound).
+_METRIC_WRITE_TIMEOUT_SECONDS = 10.0
+
 
 def prompt_char_budget() -> int:
     """The character budget for one prompt, or 0 when the cap is switched off.
@@ -128,7 +131,12 @@ async def _record_metric(
             out_tokens,
             settings.agent_token_alert_threshold,
         )
-    with anyio.CancelScope(shield=True), contextlib.suppress(Exception):
+    # Bounded inside the shield: a hung database must not hold up the cancellation indefinitely.
+    with (
+        anyio.CancelScope(shield=True),
+        anyio.move_on_after(_METRIC_WRITE_TIMEOUT_SECONDS),
+        contextlib.suppress(Exception),
+    ):
         await platform_metrics.record_call(
             agent_name,
             run_id=run_id_var.get() or None,
@@ -227,7 +235,9 @@ class PydanticAIAgentProvider(AgentProviderPort):
                         parent_delegated.output_tokens += spent[1]
                         parent_delegated.requests += spent[2]
                     in_tokens = out_tokens = None
-                    if result is not None and spent is not None:
+                    # A failed delegated run still knows what it spent (the shared usage grew), and its caller leaves
+                    # those tokens out of its own row, so they are recorded here rather than lost.
+                    if spent is not None:
                         own = (spent[0], spent[1])
                         if isinstance(delegated, RunUsage):
                             own = (own[0] - delegated.input_tokens, own[1] - delegated.output_tokens)
