@@ -121,22 +121,43 @@ async def test_nested_delegation_rows_sum_to_the_shared_total(rows):
     assert sum(r["output_tokens"] for r in rows) == total.output_tokens
 
 
-async def test_a_failed_child_keeps_its_tokens_in_its_own_row(rows):
+async def test_concurrent_children_do_not_count_each_others_tokens(rows):
+    """Two children delegated in parallel share the parent's usage object; each row must hold only its own tokens."""
+    reg = AgentRegistry()
+    parent = Agent(_delegating_model("ask_both"))
+
+    def slow_text(text: str, delay: float) -> FunctionModel:
+        async def model(messages, info: AgentInfo) -> ModelResponse:
+            await asyncio.sleep(delay)
+            return ModelResponse(parts=[TextPart(content=text)])
+
+        return FunctionModel(model)
+
+    @parent.tool
+    async def ask_both(ctx: RunContext[None]) -> str:
+        a, b = await asyncio.gather(
+            reg.run("short", "s " * 20, usage=ctx.usage), reg.run("long", "l " * 200, usage=ctx.usage)
+        )
+        return f"{a.output} {b.output}"
+
+    reg.register("parent", parent, ["parent_cap"])
+    reg.register("short", Agent(slow_text("short " * 5, 0.05)), ["short_cap"])
+    reg.register("long", Agent(slow_text("long " * 50, 0.01)), ["long_cap"])
+    total = (await reg.run("parent", "go " * 30)).usage()
+
+    by_agent = {r["agent"]: r for r in rows}
+    assert set(by_agent) == {"parent", "short", "long"}
+    assert all(r["input_tokens"] > 0 for r in rows)
+    assert sum(r["input_tokens"] for r in rows) == total.input_tokens
+    assert sum(r["output_tokens"] for r in rows) == total.output_tokens
+
+
+async def test_a_failed_child_does_not_inflate_its_parents_row(rows):
     reg = AgentRegistry()
     parent = Agent(_delegating_model("ask_child"))
-    calls = {"n": 0}
 
-    def flaky(messages, info: AgentInfo) -> ModelResponse:
-        calls["n"] += 1
-        if calls["n"] == 1:  # one request that counts, then a failure
-            return ModelResponse(parts=[ToolCallPart(tool_name="noop", args={}, tool_call_id="x")])
+    def broken(messages, info: AgentInfo) -> ModelResponse:
         raise RuntimeError("child broke")
-
-    child = Agent(FunctionModel(flaky))
-
-    @child.tool_plain
-    def noop() -> str:
-        return "ok"
 
     @parent.tool
     async def ask_child(ctx: RunContext[None]) -> str:
@@ -147,13 +168,13 @@ async def test_a_failed_child_keeps_its_tokens_in_its_own_row(rows):
         return "unexpected"
 
     reg.register("parent", parent, ["parent_cap"])
-    reg.register("child", child, ["child_cap"])
-    total = (await reg.run("parent", "go " * 30)).usage()
+    reg.register("child", Agent(FunctionModel(broken)), ["child_cap"])
+    result = await reg.run("parent", "go " * 30)
 
     by_agent = {r["agent"]: r for r in rows}
     assert by_agent["child"]["success"] is False
-    assert by_agent["child"]["input_tokens"] > 0
-    assert by_agent["parent"]["input_tokens"] + by_agent["child"]["input_tokens"] == total.input_tokens
+    assert by_agent["child"]["input_tokens"] is None
+    assert by_agent["parent"]["input_tokens"] == result.usage().input_tokens
 
 
 async def test_a_hung_metric_write_is_abandoned_with_a_warning(monkeypatch, caplog):

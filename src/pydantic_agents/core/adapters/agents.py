@@ -7,7 +7,7 @@ from typing import Any
 
 import anyio
 import logfire
-from pydantic_ai.usage import RunUsage
+from pydantic_ai.messages import ModelResponse
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from pydantic_agents.core import platform_metrics
@@ -22,7 +22,6 @@ from pydantic_agents.core.limits import (
     run_model_settings,
     usage_limits,
 )
-from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.telemetry import RECORD_WRITE_TIMEOUT_SECONDS, telemetry
 
@@ -85,28 +84,29 @@ def cap_prompt(agent_name: str, prompt: str) -> str:
     return f"{head}{notice}{tail}"
 
 
-def _counts(usage: Any) -> tuple[int, int, int]:
-    """(input, output, requests) of a usage object, 0 for anything it does not report as an int."""
-    values = (getattr(usage, f, 0) for f in ("input_tokens", "output_tokens", "requests"))
-    return tuple(v if isinstance(v, int) else 0 for v in values)  # type: ignore[return-value]
+def _own_tokens(result: Any) -> tuple[int, int] | None:
+    """(input, output) tokens of the model requests this run made itself, or None when the run reports none.
 
-
-def _run_tokens(result: Any, shared_usage: Any, baseline: tuple[int, int, int]) -> tuple[int, int, int] | None:
-    """Tokens this run and its delegated children spent, or None when nothing is known.
-
-    A delegated run is given its caller's usage object (``shared_usage``) so both share one budget, and pydantic_ai's
-    ``result.usage()`` then returns that same object: the caller's tokens so far plus this run's. Recording it as is
-    counted the caller's tokens again in every child row. Only the growth since ``baseline`` belongs to this run.
+    Summed from the per-request usage on the run's own responses rather than taken from ``result.usage()``. A delegated
+    run is given its caller's usage object so both share one budget, and ``result.usage()`` then returns that shared
+    object: the caller's tokens, every sibling's and this run's. Per-response usage belongs to one request of this run
+    only, so it stays right however the delegated runs nest or overlap.
     """
-    if shared_usage is not None:
-        now = _counts(shared_usage)
-        return (now[0] - baseline[0], now[1] - baseline[1], now[2] - baseline[2])
     if result is None:
         return None
     try:
-        return _counts(result.usage())
+        messages = result.new_messages()
     except Exception:
         return None
+    in_tokens = out_tokens = 0
+    seen = False
+    for message in messages:
+        if not isinstance(message, ModelResponse):
+            continue
+        seen = True
+        in_tokens += message.usage.input_tokens or 0
+        out_tokens += message.usage.output_tokens or 0
+    return (in_tokens, out_tokens) if seen else None
 
 
 async def _record_metric(
@@ -214,11 +214,6 @@ class PydanticAIAgentProvider(AgentProviderPort):
                 "langfuse.session.id": run_id_var.get() or "",
                 "langfuse.trace.name": f"pydantic-agents/{agent_name}",
             }
-            run_ctx = current_run_context.get() or {}
-            # Tokens of children that shared this run's usage object; set up by AgentRegistry._execute_with_context.
-            delegated = run_ctx.get("delegated_usage")
-            parent_delegated = run_ctx.get("parent_delegated_usage")
-            baseline = _counts(usage) if usage is not None else (0, 0, 0)
             start = time.time()
             result: Any = None
             with logfire.span("agent.run", agent_name=agent_name, prompt_length=len(prompt), **tags, _level="info"):
@@ -227,20 +222,13 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     return result
                 finally:
                     record_pipeline_usage(pipe_usage, result, shared_usage=usage)
-                    spent = _run_tokens(result, usage, baseline)
-                    if usage is not None and spent is not None and isinstance(parent_delegated, RunUsage):
-                        # The caller's own usage already includes these tokens: tell it to leave them out of its row.
-                        parent_delegated.input_tokens += spent[0]
-                        parent_delegated.output_tokens += spent[1]
-                        parent_delegated.requests += spent[2]
-                    in_tokens = out_tokens = None
-                    # A failed delegated run still knows what it spent (the shared usage grew), and its caller leaves
-                    # those tokens out of its own row, so they are recorded here rather than lost.
-                    if spent is not None:
-                        own = (spent[0], spent[1])
-                        if isinstance(delegated, RunUsage):
-                            own = (own[0] - delegated.input_tokens, own[1] - delegated.output_tokens)
-                        in_tokens, out_tokens = max(0, own[0]), max(0, own[1])
+                    own = _own_tokens(result)
+                    if own is not None:
+                        in_tokens, out_tokens = own
+                    elif usage is None:
+                        in_tokens, out_tokens = platform_metrics.token_counts(result)
+                    else:  # result.usage() is the shared object: it would repeat the caller's tokens
+                        in_tokens = out_tokens = None
                     await _record_metric(agent_name, start, result, in_tokens, out_tokens)
 
         if permit_held.get():

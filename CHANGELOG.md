@@ -351,8 +351,9 @@ fresh **Unreleased** section above it.
   (a cache hit costs about 1/30 of a miss) for the rest of every long run.
 - Delegated runs (`delegate_to_agent`, `run_subagent`) no longer count tokens twice. They share their caller's usage
   object, which `result.usage()` returns whole, so each child's platform_metrics row repeated the caller's tokens and
-  the pipeline budget added the child's share on top of the caller's. Rows now hold each agent's own tokens and the
-  pipeline budget counts a run once.
+  the pipeline budget added the child's share on top of the caller's. Each row now sums the per-request usage of the
+  run's own model responses, which stays right when delegated runs nest or run in parallel, and the pipeline budget
+  counts a run once.
 - A run cancelled through an anyio cancel scope (an MCP client that disconnected or timed out) now writes its
   platform_metrics row and telemetry line: both writes are shielded from cancellation.
 - Market, news and weather tools from the retired personal agents are no longer attached to SDLC agents (they were
