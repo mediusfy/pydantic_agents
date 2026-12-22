@@ -166,7 +166,12 @@ def _own_usage(counter: _CountingModel | None, result: Any, shared_usage: Any) -
 
 
 async def _record_metric(
-    agent_name: str, start: float, result: Any, in_tokens: int | None, out_tokens: int | None
+    agent_name: str,
+    start: float,
+    result: Any,
+    in_tokens: int | None,
+    out_tokens: int | None,
+    cached_tokens: int | None = None,
 ) -> None:
     """One platform_metrics row per agent run (duration, tokens, verdict); best-effort and never raises.
 
@@ -197,7 +202,10 @@ async def _record_metric(
             success=result is not None,
             input_tokens=in_tokens,
             output_tokens=out_tokens,
-            cost_usd=platform_metrics.estimate_cost_usd(agent_name, in_tokens, out_tokens),
+            cost_usd=platform_metrics.estimate_cost_usd(
+                agent_name, in_tokens, out_tokens, cached_input_tokens=cached_tokens
+            ),
+            cached_input_tokens=cached_tokens,
             verdict=platform_metrics.verdict_of(result) if result is not None else None,
         )
     if scope.cancelled_caught:
@@ -286,7 +294,8 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     record_pipeline_usage(pipe_usage, own)
                     in_tokens = own.input_tokens if own is not None else None
                     out_tokens = own.output_tokens if own is not None else None
-                    await _record_metric(agent_name, start, result, in_tokens, out_tokens)
+                    cached_tokens = own.cache_read_tokens if own is not None else None
+                    await _record_metric(agent_name, start, result, in_tokens, out_tokens, cached_tokens)
 
         if permit_held.get():
             # Delegated call: the parent's permit already covers it. The flag is inherited by tasks created while

@@ -346,6 +346,22 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- The history cap also cuts long string arguments of old tool calls to 1,000 characters (fixed size, JSON kept valid).
+  Tools such as `scan_for_secrets(content)` made the model write a whole artifact out as an argument, and that copy was
+  resent on every later request: only tool results were ever shrunk.
+- Tool results sized for the request budget: shared `read_file` returns 48,000 characters per call with an `offset`
+  parameter for the next page (was 256 KB, about 64k tokens); `fetch_url` returns at most 40,000 characters (was
+  500,000, about 125k tokens); `list_dir`, `search_codebase` and `search_files` list at most 200 entries.
+- **Changed default cost rates:** `COST_DEFAULT_INPUT_PER_1M_USD` 0.27 -> 1.32 and `COST_DEFAULT_OUTPUT_PER_1M_USD`
+  1.10 -> 3.96 (DeepSeek V4 Pro peak list prices; the old values were V3 rates). New
+  `COST_DEFAULT_CACHED_INPUT_PER_1M_USD` (0.044) and `COST_SUBAGENT_CACHED_INPUT_PER_1M_USD`; platform_metrics records
+  `cached_input_tokens` (input served from the prefix cache) per run, prices it at the cached rate, and
+  `agent_usage_summary` shows it.
+- The MCP library's per-request INFO log ("Processing request of type ListToolsRequest") is silenced; LiteLLM's tool
+  listing filled the pod log.
+- `delegate_to_orchestration_agent` applies the `AGENT_REQUEST_MAX_CHARS` mispaste guard that `run_<agent>` has.
+- The local embedding model is loaded once under concurrent first requests, and LiteLLM embedding and rerank calls
+  reuse one HTTP client per event loop instead of opening a connection per call.
 - The history cap now cuts old tool results to fixed sizes (2,000, then 500 characters) instead of "just enough to
   fit". The just-enough cut changed on every request, rewriting an early message and defeating DeepSeek's prefix cache
   (a cache hit costs about 1/30 of a miss) for the rest of every long run.

@@ -43,6 +43,7 @@ import logging
 import os
 import re
 import threading
+import weakref
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -105,10 +106,20 @@ def _require_vector_deps():
         ) from exc
 
 
+_embeddings_lock = threading.Lock()
+
+
 def _get_embeddings():
-    """Lazy-load the local sentence-transformers model named by ``settings.embedding_model``."""
+    """Lazy-load the local sentence-transformers model named by ``settings.embedding_model``.
+
+    Locked: embeddings run in worker threads, and two first requests at once each loaded the whole model.
+    """
     global _embeddings
-    if _embeddings is None:
+    if _embeddings is not None:
+        return _embeddings
+    with _embeddings_lock:
+        if _embeddings is not None:
+            return _embeddings
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:
@@ -117,7 +128,7 @@ def _get_embeddings():
             ) from exc
 
         _embeddings = SentenceTransformer(settings.embedding_model)
-    return _embeddings
+        return _embeddings
 
 
 def _litellm_connection() -> tuple[str, str]:
@@ -127,19 +138,31 @@ def _litellm_connection() -> tuple[str, str]:
     return _connection(settings.embedding_model)
 
 
-async def _litellm_post(path: str, body: dict[str, Any]) -> Any:
-    """POST ``body`` to ``{base_url}{path}`` on the LiteLLM proxy and return the decoded JSON."""
+# One client per event loop (an httpx client's connection pool belongs to the loop that opened it), so embedding and
+# rerank calls reuse their TLS connection to the proxy instead of opening a new one per retrieval.
+_http_clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Any]" = weakref.WeakKeyDictionary()
+
+
+def _http_client() -> Any:
     import httpx
 
+    loop = asyncio.get_running_loop()
+    client = _http_clients.get(loop)
+    if client is None or client.is_closed:
+        client = _http_clients[loop] = httpx.AsyncClient(timeout=_LITELLM_TIMEOUT_SECONDS)
+    return client
+
+
+async def _litellm_post(path: str, body: dict[str, Any]) -> Any:
+    """POST ``body`` to ``{base_url}{path}`` on the LiteLLM proxy and return the decoded JSON."""
     base_url, api_key = _litellm_connection()
-    async with httpx.AsyncClient(timeout=_LITELLM_TIMEOUT_SECONDS) as client:
-        response = await client.post(
-            f"{base_url}{path}",
-            json=body,
-            headers={"Authorization": f"Bearer {api_key}"},
-        )
-        response.raise_for_status()
-        return response.json()
+    response = await _http_client().post(
+        f"{base_url}{path}",
+        json=body,
+        headers={"Authorization": f"Bearer {api_key}"},
+    )
+    response.raise_for_status()
+    return response.json()
 
 
 async def _litellm_embed(texts: list[str]) -> list[list[float]]:

@@ -22,7 +22,7 @@ import logging
 import threading
 from typing import Any
 
-from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart
 
 from pydantic_agents.core.settings import settings
 
@@ -35,6 +35,10 @@ _MIN_KEPT_CHARS = 500
 # Fixed sizes an old (unprotected) tool result is cut to, largest first: every old result is tried at the first size
 # before any is cut to the next one. Fixed sizes keep a shrunk message identical across requests (see module docs).
 _OLD_KEEP_TIERS = (2_000, _MIN_KEPT_CHARS)
+# A string argument of an old tool call longer than this (plus the notice) is cut to this size. Tools such as
+# scan_for_secrets(content) make the model write a whole artifact out as an argument, and that copy was resent on
+# every later request: only tool results were ever shrunk.
+_OLD_ARG_KEEP_CHARS = 1_000
 # Share of a shrunk result kept from its head; the rest is kept from its tail (errors and summaries sit at the end).
 _HEAD_SHARE = 0.7
 # Start of the notice _shrunk() inserts: marks a result that was already cut.
@@ -125,6 +129,50 @@ def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: in
     return total
 
 
+def _cut_arg(value: str, keep: int) -> str:
+    head = int(keep * _HEAD_SHARE)
+    tail = keep - head
+    notice = f"\n... (TRUNCATED: {len(value) - keep} characters of this argument dropped from history) ...\n"
+    return value[:head] + notice + (value[len(value) - tail :] if tail else "")
+
+
+def _shrink_args_pass(out: list[ModelMessage], indices: range, total: int, budget: int) -> int:
+    """Cut long string arguments of old tool calls to ``_OLD_ARG_KEEP_CHARS``; return the new total.
+
+    Only string values inside dict arguments are cut, so the arguments stay valid JSON for the provider. The cut is a
+    fixed size, so a shrunk call stays the same on later requests (see the module docs on the prefix cache).
+    """
+    limit = _OLD_ARG_KEEP_CHARS + _NOTICE_RESERVE
+    for i in indices:
+        if total <= budget:
+            break
+        msg = out[i]
+        if not isinstance(msg, ModelResponse):
+            continue
+        new_parts = list(msg.parts)
+        changed = False
+        for j, part in enumerate(new_parts):
+            if not isinstance(part, ToolCallPart) or _part_chars(part) <= limit:
+                continue
+            try:
+                args = part.args_as_dict()
+            except Exception:
+                continue
+            cut = {
+                k: _cut_arg(v, _OLD_ARG_KEEP_CHARS) if isinstance(v, str) and len(v) > limit else v
+                for k, v in args.items()
+            }
+            if cut == args:
+                continue
+            before = _part_chars(part)
+            new_parts[j] = dataclasses.replace(part, args=cut)
+            total -= before - _part_chars(new_parts[j])
+            changed = True
+        if changed:
+            out[i] = dataclasses.replace(msg, parts=new_parts)
+    return total
+
+
 def cap_message_history(messages: list[ModelMessage]) -> list[ModelMessage]:
     """``messages`` unchanged when the estimated request fits the budget, else with old tool results shrunk."""
     budget = _budget_chars()
@@ -137,7 +185,9 @@ def cap_message_history(messages: list[ModelMessage]) -> list[ModelMessage]:
     out = list(messages)
     protected_from = max(0, len(out) - _PROTECTED_TAIL)
     # Oldest results first; the newest messages only as a last resort, since a request over the limit fails anyway.
-    for keep in _OLD_KEEP_TIERS:
+    total = _shrink_pass(out, range(protected_from), total, budget, _OLD_KEEP_TIERS[0])
+    total = _shrink_args_pass(out, range(protected_from), total, budget)
+    for keep in _OLD_KEEP_TIERS[1:]:
         total = _shrink_pass(out, range(protected_from), total, budget, keep)
     total = _shrink_pass(out, range(protected_from, len(out)), total, budget, None)
 

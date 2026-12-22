@@ -11,7 +11,9 @@ from pydantic_ai import RunContext
 from pydantic_agents.core.tools.registry import register_tool
 
 _MAX_REDIRECTS = 5
-_MAX_RESPONSE_CHARS = 500_000
+# One fetch_url result is resent with every later request of the run: 40k characters is about 10k tokens. It was
+# 500,000 characters, about 125k tokens, nearly the whole per-request budget (agent_request_token_budget) in one call.
+_MAX_RESPONSE_CHARS = 40_000
 _BLOCKED_HOSTNAMES = frozenset({"localhost", "metadata.google.internal", "metadata", "instance-data"})
 _BLOCKED_SUFFIXES = (".localhost", ".local", ".internal")
 

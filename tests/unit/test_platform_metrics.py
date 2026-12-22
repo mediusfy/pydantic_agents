@@ -15,7 +15,7 @@ class _Conn:
 
     async def execute(self, sql, *args):
         if "INSERT INTO platform_metrics" in sql:
-            row_id, agent, run_id, duration, success, input_tokens, output_tokens, cost_usd, verdict = args
+            row_id, agent, run_id, duration, success, input_tokens, output_tokens, cost_usd, verdict, cached = args
             self.db[row_id] = {
                 "id": row_id,
                 "agent": agent,
@@ -26,6 +26,7 @@ class _Conn:
                 "output_tokens": output_tokens,
                 "cost_usd": cost_usd,
                 "verdict": verdict,
+                "cached_input_tokens": cached,
                 "created_at": None,
             }
 
@@ -94,3 +95,21 @@ async def test_queries_run_on_the_loop_that_owns_the_pool(pool, monkeypatch):
 
     assert loops == [vector_db._bg_loop]
     assert loops[0] is not asyncio.get_running_loop()
+
+
+def test_cached_input_is_priced_at_the_cached_rate(monkeypatch):
+    from pydantic_agents.core.settings import settings
+
+    monkeypatch.setattr(settings, "cost_default_input_per_1m_usd", 1.0)
+    monkeypatch.setattr(settings, "cost_default_cached_input_per_1m_usd", 0.1)
+    monkeypatch.setattr(settings, "cost_default_output_per_1m_usd", 2.0)
+    # 1M input of which 600k cached: 400k * $1 + 600k * $0.1 = $0.46; 0 output.
+    assert platform_metrics.estimate_cost_usd("cto", 1_000_000, 0, cached_input_tokens=600_000) == pytest.approx(0.46)
+    # More cached than input is clamped to the input.
+    assert platform_metrics.estimate_cost_usd("cto", 100, 0, cached_input_tokens=500) == pytest.approx(0.00001)
+
+
+async def test_record_call_stores_cached_input_tokens(pool):
+    await platform_metrics.record_call("review", input_tokens=1_000, output_tokens=10, cached_input_tokens=900)
+    (row,) = await platform_metrics.recent_calls()
+    assert row["cached_input_tokens"] == 900
