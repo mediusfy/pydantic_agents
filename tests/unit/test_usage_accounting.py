@@ -152,12 +152,23 @@ async def test_concurrent_children_do_not_count_each_others_tokens(rows):
     assert sum(r["output_tokens"] for r in rows) == total.output_tokens
 
 
-async def test_a_failed_child_does_not_inflate_its_parents_row(rows):
+async def test_a_failed_child_keeps_the_tokens_it_spent(rows):
+    """A child that got a token-bearing response and then failed records that spend in its own row."""
     reg = AgentRegistry()
     parent = Agent(_delegating_model("ask_child"))
+    calls = {"n": 0}
 
-    def broken(messages, info: AgentInfo) -> ModelResponse:
+    def flaky(messages, info: AgentInfo) -> ModelResponse:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return ModelResponse(parts=[ToolCallPart(tool_name="noop", args={}, tool_call_id="x")])
         raise RuntimeError("child broke")
+
+    child = Agent(FunctionModel(flaky))
+
+    @child.tool_plain
+    def noop() -> str:
+        return "ok"
 
     @parent.tool
     async def ask_child(ctx: RunContext[None]) -> str:
@@ -168,13 +179,52 @@ async def test_a_failed_child_does_not_inflate_its_parents_row(rows):
         return "unexpected"
 
     reg.register("parent", parent, ["parent_cap"])
-    reg.register("child", Agent(FunctionModel(broken)), ["child_cap"])
-    result = await reg.run("parent", "go " * 30)
+    reg.register("child", child, ["child_cap"])
+    pipe = RunUsage()
+    token = pipeline_usage_var.set(pipe)
+    try:
+        total = (await reg.run("parent", "go " * 30)).usage()
+    finally:
+        pipeline_usage_var.reset(token)
 
     by_agent = {r["agent"]: r for r in rows}
     assert by_agent["child"]["success"] is False
-    assert by_agent["child"]["input_tokens"] is None
-    assert by_agent["parent"]["input_tokens"] == result.usage().input_tokens
+    assert by_agent["child"]["input_tokens"] > 0
+    assert by_agent["parent"]["input_tokens"] + by_agent["child"]["input_tokens"] == total.input_tokens
+    assert pipe.input_tokens == total.input_tokens
+
+
+async def test_a_parent_that_fails_after_its_child_keeps_the_childs_tokens_in_the_budget(rows):
+    reg = AgentRegistry()
+    calls = {"n": 0}
+
+    def parent_model(messages, info: AgentInfo) -> ModelResponse:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return ModelResponse(parts=[ToolCallPart(tool_name="ask_child", args={}, tool_call_id="c1")])
+        raise RuntimeError("parent broke")
+
+    parent = Agent(FunctionModel(parent_model))
+
+    @parent.tool
+    async def ask_child(ctx: RunContext[None]) -> str:
+        return str((await reg.run("child", "help " * 40, usage=ctx.usage)).output)
+
+    reg.register("parent", parent, ["parent_cap"])
+    reg.register("child", Agent(_text_model("child answer " * 10)), ["child_cap"])
+    pipe = RunUsage()
+    token = pipeline_usage_var.set(pipe)
+    try:
+        with pytest.raises(RuntimeError):
+            await reg.run("parent", "go " * 30)
+    finally:
+        pipeline_usage_var.reset(token)
+
+    by_agent = {r["agent"]: r for r in rows}
+    assert by_agent["parent"]["success"] is False
+    assert by_agent["child"]["input_tokens"] > 0
+    assert pipe.input_tokens == by_agent["parent"]["input_tokens"] + by_agent["child"]["input_tokens"]
+    assert pipe.requests == 3  # parent 2 (the second failed), child 1
 
 
 async def test_a_hung_metric_write_is_abandoned_with_a_warning(monkeypatch, caplog):

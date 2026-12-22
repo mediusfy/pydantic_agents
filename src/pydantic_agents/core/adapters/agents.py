@@ -8,6 +8,9 @@ from typing import Any
 import anyio
 import logfire
 from pydantic_ai.messages import ModelResponse
+from pydantic_ai.models import Model
+from pydantic_ai.models.wrapper import WrapperModel
+from pydantic_ai.usage import RunUsage
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from pydantic_agents.core import platform_metrics
@@ -84,29 +87,66 @@ def cap_prompt(agent_name: str, prompt: str) -> str:
     return f"{head}{notice}{tail}"
 
 
-def _own_tokens(result: Any) -> tuple[int, int] | None:
-    """(input, output) tokens of the model requests this run made itself, or None when the run reports none.
+class _CountingModel(WrapperModel):
+    """A per-run wrapper around the agent's model that adds up the usage of every request the run itself makes.
 
-    Summed from the per-request usage on the run's own responses rather than taken from ``result.usage()``. A delegated
-    run is given its caller's usage object so both share one budget, and ``result.usage()`` then returns that shared
-    object: the caller's tokens, every sibling's and this run's. Per-response usage belongs to one request of this run
-    only, so it stays right however the delegated runs nest or overlap.
+    A delegated run is given its caller's usage object so both share one budget, and ``result.usage()`` then returns
+    that shared object: the caller's tokens, every sibling's and this run's. This wrapper sees only this run's
+    requests, so its totals stay right however delegated runs nest or overlap, and they are kept when the run fails
+    after some requests succeeded (a failed run has no result to read usage from).
     """
-    if result is None:
-        return None
+
+    def __init__(self, wrapped: Model):
+        super().__init__(wrapped)
+        self.spent = RunUsage()
+
+    async def request(self, messages: Any, model_settings: Any, model_request_parameters: Any) -> Any:
+        self.spent.requests += 1
+        response = await self.wrapped.request(messages, model_settings, model_request_parameters)
+        self.spent.input_tokens += response.usage.input_tokens or 0
+        self.spent.output_tokens += response.usage.output_tokens or 0
+        self.spent.cache_read_tokens += response.usage.cache_read_tokens or 0
+        return response
+
+
+def _usage_from_responses(result: Any) -> RunUsage | None:
+    """This run's own usage summed from its responses, for a run whose model the counter did not wrap.
+
+    That happens under ``Agent.override(model=...)`` (tests, evals), which takes precedence over the run's model.
+    """
     try:
         messages = result.new_messages()
     except Exception:
         return None
-    in_tokens = out_tokens = 0
-    seen = False
+    own = RunUsage()
     for message in messages:
-        if not isinstance(message, ModelResponse):
-            continue
-        seen = True
-        in_tokens += message.usage.input_tokens or 0
-        out_tokens += message.usage.output_tokens or 0
-    return (in_tokens, out_tokens) if seen else None
+        if isinstance(message, ModelResponse):
+            own.requests += 1
+            own.input_tokens += message.usage.input_tokens or 0
+            own.output_tokens += message.usage.output_tokens or 0
+            own.cache_read_tokens += message.usage.cache_read_tokens or 0
+    return own if own.requests else None
+
+
+def _own_usage(counter: _CountingModel | None, result: Any, shared_usage: Any) -> RunUsage | None:
+    """The tokens and requests of this run alone (never its delegated children's), or None when unknown."""
+    if counter is not None and counter.spent.requests:
+        return counter.spent
+    if result is None:
+        return None
+    if (own := _usage_from_responses(result)) is not None:
+        return own
+    if shared_usage is not None:
+        return None  # result.usage() is the shared object: it would repeat the caller's tokens
+    try:
+        total = result.usage()
+    except Exception:
+        return None
+    values = [getattr(total, f, None) for f in ("input_tokens", "output_tokens", "requests")]
+    if not any(isinstance(v, int) for v in values[:2]):
+        return None
+    in_tokens, out_tokens, requests = (v if isinstance(v, int) else 0 for v in values)
+    return RunUsage(input_tokens=in_tokens, output_tokens=out_tokens, requests=requests)
 
 
 async def _record_metric(
@@ -189,6 +229,9 @@ class PydanticAIAgentProvider(AgentProviderPort):
         check_pipeline_budget(pipe_usage)
         prompt = cap_prompt(agent_name, prompt)
         ensure_history_cap(agent)
+        # Wraps a pydantic_ai Model only; a model given by name (or a test double) falls back to reading the result.
+        agent_model = getattr(agent, "model", None)
+        counter = _CountingModel(agent_model) if isinstance(agent_model, Model) else None
 
         @retry(
             stop=stop_after_attempt(settings.agent_transport_attempts),
@@ -207,6 +250,8 @@ class PydanticAIAgentProvider(AgentProviderPort):
                 kwargs["deps"] = deps
             if usage is not None:
                 kwargs["usage"] = usage
+            if counter is not None:
+                kwargs["model"] = counter
             return await asyncio.wait_for(agent.run(prompt, **kwargs), timeout=timeout_seconds)
 
         async def _traced():
@@ -221,14 +266,12 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     result = await telemetry.track(agent_name, _run_with_retry)
                     return result
                 finally:
-                    record_pipeline_usage(pipe_usage, result, shared_usage=usage)
-                    own = _own_tokens(result)
-                    if own is not None:
-                        in_tokens, out_tokens = own
-                    elif usage is None:
-                        in_tokens, out_tokens = platform_metrics.token_counts(result)
-                    else:  # result.usage() is the shared object: it would repeat the caller's tokens
-                        in_tokens = out_tokens = None
+                    own = _own_usage(counter, result, usage)
+                    # Each run adds only its own requests, so the pipeline total is right when a delegated child
+                    # succeeds and its parent then fails, and when parallel children share one usage object.
+                    record_pipeline_usage(pipe_usage, own)
+                    in_tokens = own.input_tokens if own is not None else None
+                    out_tokens = own.output_tokens if own is not None else None
                     await _record_metric(agent_name, start, result, in_tokens, out_tokens)
 
         if permit_held.get():

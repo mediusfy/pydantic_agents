@@ -37,6 +37,8 @@ _MIN_KEPT_CHARS = 500
 _OLD_KEEP_TIERS = (2_000, _MIN_KEPT_CHARS)
 # Share of a shrunk result kept from its head; the rest is kept from its tail (errors and summaries sit at the end).
 _HEAD_SHARE = 0.7
+# Start of the notice _shrunk() inserts: marks a result that was already cut.
+_NOTICE_MARK = "... (TRUNCATED: "
 # Room for the truncation notice appended to a shrunk result, so the notice itself does not leave us over budget.
 _NOTICE_RESERVE = 250
 
@@ -101,7 +103,11 @@ def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: in
                 continue
             size = len(part.model_response_str())
             if fixed_keep is not None:
-                if size <= fixed_keep + _NOTICE_RESERVE:
+                # Already cut to this size or smaller: leave it byte-identical. Otherwise cut it whenever the cut
+                # is actually shorter, even when the original is only a little over the size.
+                if size <= fixed_keep or (
+                    size <= fixed_keep + _NOTICE_RESERVE and _NOTICE_MARK in part.model_response_str()
+                ):
                     continue
                 keep = fixed_keep
             else:
@@ -109,6 +115,8 @@ def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: in
                 if size <= _MIN_KEPT_CHARS or keep >= size:
                     continue
             shrunk = _shrunk(part, keep)
+            if len(shrunk.model_response_str()) >= size:
+                continue
             new_parts[j] = shrunk
             total -= size - len(shrunk.model_response_str())
             changed = True

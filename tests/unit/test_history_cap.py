@@ -142,3 +142,13 @@ def test_cut_does_not_depend_on_how_far_over_budget(monkeypatch):
     a = cap_message_history(_history([20_000, 1_000]))[2].parts[0].content
     b = cap_message_history(_history([20_000, 2_000]))[2].parts[0].content
     assert a == b
+
+
+def test_results_just_over_the_smallest_cut_still_shrink(monkeypatch):
+    """Results between 500 and 750 characters used to be skipped by both fixed cuts, leaving history over budget."""
+    monkeypatch.setattr(settings, "agent_request_token_budget", 2_000)  # 8,000 characters
+    msgs = _history([740] * 11 + [1])
+    assert _chars(msgs) > 8_000
+    out = cap_message_history(msgs)
+    assert _chars(out) <= 8_000
+    assert cap_message_history(out) == out  # and the cut is stable
