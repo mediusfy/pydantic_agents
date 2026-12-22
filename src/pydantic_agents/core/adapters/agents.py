@@ -8,7 +8,7 @@ from typing import Any
 import anyio
 import logfire
 from pydantic_ai.messages import ModelResponse
-from pydantic_ai.models import Model
+from pydantic_ai.models import Model, infer_model
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -107,6 +107,22 @@ class _CountingModel(WrapperModel):
         self.spent.output_tokens += response.usage.output_tokens or 0
         self.spent.cache_read_tokens += response.usage.cache_read_tokens or 0
         return response
+
+
+def _counting_model(agent_model: Any) -> _CountingModel | None:
+    """A counter around the agent's model: a Model instance, or a model name resolved the way pydantic_ai would.
+
+    None for anything else (a test double, no model) or a name that cannot be resolved here; the run then reports
+    its own error, and usage falls back to the result.
+    """
+    if isinstance(agent_model, Model):
+        return _CountingModel(agent_model)
+    if isinstance(agent_model, str):
+        try:
+            return _CountingModel(infer_model(agent_model))
+        except Exception:
+            return None
+    return None
 
 
 def _usage_from_responses(result: Any) -> RunUsage | None:
@@ -229,9 +245,7 @@ class PydanticAIAgentProvider(AgentProviderPort):
         check_pipeline_budget(pipe_usage)
         prompt = cap_prompt(agent_name, prompt)
         ensure_history_cap(agent)
-        # Wraps a pydantic_ai Model only; a model given by name (or a test double) falls back to reading the result.
-        agent_model = getattr(agent, "model", None)
-        counter = _CountingModel(agent_model) if isinstance(agent_model, Model) else None
+        counter = _counting_model(getattr(agent, "model", None))
 
         @retry(
             stop=stop_after_attempt(settings.agent_transport_attempts),

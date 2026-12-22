@@ -236,3 +236,23 @@ async def test_a_hung_metric_write_is_abandoned_with_a_warning(monkeypatch, capl
     with caplog.at_level("WARNING"), anyio.fail_after(5):
         await provider_module._record_metric("review", 0.0, None, None, None)
     assert "timed out" in caplog.text
+
+
+async def test_a_run_on_a_named_model_that_fails_after_a_response_keeps_its_tokens(rows):
+    """create_model() returns a plain name for unprefixed specs: those runs are counted too."""
+    from pydantic_ai import ModelRetry
+
+    agent = Agent("test", retries=0, defer_model_check=True)  # keeps the model as a name, as the SDLC agents do
+
+    @agent.output_validator
+    def reject(output: str) -> str:
+        raise ModelRetry("never good enough")
+
+    with pytest.raises(Exception):  # noqa: B017  (pydantic_ai's UnexpectedModelBehavior after the response)
+        await provider_module.PydanticAIAgentProvider().run_agent(
+            asyncio.Semaphore(1), "named", agent, "go", usage=RunUsage()
+        )
+
+    (row,) = rows
+    assert row["success"] is False
+    assert row["input_tokens"] > 0
