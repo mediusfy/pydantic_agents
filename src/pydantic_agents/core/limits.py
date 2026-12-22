@@ -96,8 +96,13 @@ def usage_limits(agent_name: str | None = None, *, pipeline_usage: RunUsage | No
 
 
 def record_pipeline_usage(pipeline_usage: RunUsage | None, result: Any, *, shared_usage: Any = None) -> None:
-    """Fold a completed agent call's usage into ``pipeline_usage`` (no-op when ``shared_usage`` already updated it)."""
-    if pipeline_usage is None or result is None or shared_usage is pipeline_usage:
+    """Fold a completed top-level agent call's usage into ``pipeline_usage``.
+
+    A no-op for a delegated call (``shared_usage`` set): it ran on its caller's usage object, so the caller's own
+    result already includes these tokens and adds them once when it finishes. Adding them here as well counted every
+    delegated token twice (and the caller's earlier tokens again), exhausting the pipeline budget early.
+    """
+    if pipeline_usage is None or result is None or shared_usage is not None:
         return
     try:
         call_usage = result.usage()

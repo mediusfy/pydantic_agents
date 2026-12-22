@@ -122,3 +122,23 @@ def test_shrunk_result_keeps_head_and_tail(monkeypatch):
     assert shrunk.startswith("HEAD")
     assert shrunk.endswith("TAIL")
     assert "TRUNCATED" in shrunk
+
+
+def test_old_results_are_cut_to_a_fixed_size_that_stays_stable(monkeypatch):
+    """A shrunk old result must be byte-identical on the next request, or the provider's prefix cache misses."""
+    monkeypatch.setattr(settings, "agent_request_token_budget", 2_000)  # 8,000 characters
+    msgs = _history([20_000, 3_000])
+    first = cap_message_history(msgs)
+    cut = first[2].parts[0].content
+    assert "TRUNCATED" in cut
+    # The run grows by one more tool round trip; pydantic_ai feeds the processed history back in.
+    grown = [*first[:-1], *_history([3_100])[1:]]
+    second = cap_message_history(grown)
+    assert second[2].parts[0].content == cut
+
+
+def test_cut_does_not_depend_on_how_far_over_budget(monkeypatch):
+    monkeypatch.setattr(settings, "agent_request_token_budget", 2_000)
+    a = cap_message_history(_history([20_000, 1_000]))[2].parts[0].content
+    b = cap_message_history(_history([20_000, 2_000]))[2].parts[0].content
+    assert a == b

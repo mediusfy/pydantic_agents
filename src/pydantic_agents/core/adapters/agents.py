@@ -5,7 +5,9 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
+import anyio
 import logfire
+from pydantic_ai.usage import RunUsage
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from pydantic_agents.core import platform_metrics
@@ -20,6 +22,7 @@ from pydantic_agents.core.limits import (
     run_model_settings,
     usage_limits,
 )
+from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.telemetry import telemetry
 
@@ -82,12 +85,39 @@ def cap_prompt(agent_name: str, prompt: str) -> str:
     return f"{head}{notice}{tail}"
 
 
-async def _record_metric(agent_name: str, start: float, result: Any) -> None:
+def _counts(usage: Any) -> tuple[int, int, int]:
+    """(input, output, requests) of a usage object, 0 for anything it does not report as an int."""
+    values = (getattr(usage, f, 0) for f in ("input_tokens", "output_tokens", "requests"))
+    return tuple(v if isinstance(v, int) else 0 for v in values)  # type: ignore[return-value]
+
+
+def _run_tokens(result: Any, shared_usage: Any, baseline: tuple[int, int, int]) -> tuple[int, int, int] | None:
+    """Tokens this run and its delegated children spent, or None when nothing is known.
+
+    A delegated run is given its caller's usage object (``shared_usage``) so both share one budget, and pydantic_ai's
+    ``result.usage()`` then returns that same object: the caller's tokens so far plus this run's. Recording it as is
+    counted the caller's tokens again in every child row. Only the growth since ``baseline`` belongs to this run.
+    """
+    if shared_usage is not None:
+        now = _counts(shared_usage)
+        return (now[0] - baseline[0], now[1] - baseline[1], now[2] - baseline[2])
+    if result is None:
+        return None
+    try:
+        return _counts(result.usage())
+    except Exception:
+        return None
+
+
+async def _record_metric(
+    agent_name: str, start: float, result: Any, in_tokens: int | None, out_tokens: int | None
+) -> None:
     """One platform_metrics row per agent run (duration, tokens, verdict); best-effort and never raises.
 
-    ``result is None`` means the run failed or was cancelled.
+    ``result is None`` means the run failed or was cancelled. The write is shielded from cancellation: the MCP server
+    cancels a request through an anyio cancel scope when its client disconnects or times out, and inside that scope
+    every await is cancelled again, so the row for exactly those failed runs was never written.
     """
-    in_tokens, out_tokens = platform_metrics.token_counts(result) if result is not None else (None, None)
     total_tokens = (in_tokens or 0) + (out_tokens or 0)
     if total_tokens > settings.agent_token_alert_threshold:
         logger.warning(
@@ -98,7 +128,7 @@ async def _record_metric(agent_name: str, start: float, result: Any) -> None:
             out_tokens,
             settings.agent_token_alert_threshold,
         )
-    with contextlib.suppress(Exception):
+    with anyio.CancelScope(shield=True), contextlib.suppress(Exception):
         await platform_metrics.record_call(
             agent_name,
             run_id=run_id_var.get() or None,
@@ -177,6 +207,11 @@ class PydanticAIAgentProvider(AgentProviderPort):
                 "langfuse.session.id": run_id_var.get() or "",
                 "langfuse.trace.name": f"pydantic-agents/{agent_name}",
             }
+            run_ctx = current_run_context.get() or {}
+            # Tokens of children that shared this run's usage object; set up by AgentRegistry._execute_with_context.
+            delegated = run_ctx.get("delegated_usage")
+            parent_delegated = run_ctx.get("parent_delegated_usage")
+            baseline = _counts(usage) if usage is not None else (0, 0, 0)
             start = time.time()
             result: Any = None
             with logfire.span("agent.run", agent_name=agent_name, prompt_length=len(prompt), **tags, _level="info"):
@@ -185,7 +220,19 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     return result
                 finally:
                     record_pipeline_usage(pipe_usage, result, shared_usage=usage)
-                    await _record_metric(agent_name, start, result)
+                    spent = _run_tokens(result, usage, baseline)
+                    if usage is not None and spent is not None and isinstance(parent_delegated, RunUsage):
+                        # The caller's own usage already includes these tokens: tell it to leave them out of its row.
+                        parent_delegated.input_tokens += spent[0]
+                        parent_delegated.output_tokens += spent[1]
+                        parent_delegated.requests += spent[2]
+                    in_tokens = out_tokens = None
+                    if result is not None and spent is not None:
+                        own = (spent[0], spent[1])
+                        if isinstance(delegated, RunUsage):
+                            own = (own[0] - delegated.input_tokens, own[1] - delegated.output_tokens)
+                        in_tokens, out_tokens = max(0, own[0]), max(0, own[1])
+                    await _record_metric(agent_name, start, result, in_tokens, out_tokens)
 
         if permit_held.get():
             # Delegated call: the parent's permit already covers it. The flag is inherited by tasks created while

@@ -9,6 +9,12 @@ estimated request fits ``settings.agent_request_token_budget``.
 Only tool-return contents are shrunk: they are the part that grows unboundedly, and truncating them keeps every
 tool-call/tool-return pair intact (dropping whole messages would produce an invalid history). The newest messages are
 shrunk only as a last resort, so the model normally sees the latest tool results in full.
+
+Old results are cut to fixed sizes (``_OLD_KEEP_TIERS``), never "just enough to fit". pydantic_ai stores the processed
+history back into the run, and the provider's prompt cache (DeepSeek bills a cache hit at about 1/30 of a miss) only
+matches a byte-identical prefix. A cut sized by the current overshoot changed on every request as the history grew,
+rewriting an early message and turning the rest of every later request into a cache miss. A fixed cut is made once and
+then stays the same, so the prefix up to the newest message stays cacheable.
 """
 
 import dataclasses
@@ -26,6 +32,9 @@ logger = logging.getLogger(__name__)
 _PROTECTED_TAIL = 2
 # A shrunk tool result keeps at least this many characters (head only) plus the notice.
 _MIN_KEPT_CHARS = 500
+# Fixed sizes an old (unprotected) tool result is cut to, largest first: every old result is tried at the first size
+# before any is cut to the next one. Fixed sizes keep a shrunk message identical across requests (see module docs).
+_OLD_KEEP_TIERS = (2_000, _MIN_KEPT_CHARS)
 # Share of a shrunk result kept from its head; the rest is kept from its tail (errors and summaries sit at the end).
 _HEAD_SHARE = 0.7
 # Room for the truncation notice appended to a shrunk result, so the notice itself does not leave us over budget.
@@ -70,8 +79,13 @@ def _shrunk(part: ToolReturnPart, keep: int) -> ToolReturnPart:
     return dataclasses.replace(part, content=text[:head] + notice + (text[len(text) - tail :] if tail else ""))
 
 
-def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: int) -> int:
-    """Shrink tool results at ``indices`` of ``out`` (in place) until ``total`` fits; return the new total."""
+def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: int, fixed_keep: int | None) -> int:
+    """Shrink tool results at ``indices`` of ``out`` (in place) until ``total`` fits; return the new total.
+
+    ``fixed_keep`` cuts every result longer than it (plus the notice) to exactly that many characters, so a result
+    already cut to this size is left alone on the next request. ``None`` cuts just enough to fit, which is only used
+    on the newest messages as a last resort.
+    """
     for i in indices:
         if total <= budget:
             break
@@ -86,9 +100,14 @@ def _shrink_pass(out: list[ModelMessage], indices: range, total: int, budget: in
             if not isinstance(part, ToolReturnPart):
                 continue
             size = len(part.model_response_str())
-            keep = max(_MIN_KEPT_CHARS, size - (total - budget) - _NOTICE_RESERVE)
-            if size <= _MIN_KEPT_CHARS or keep >= size:
-                continue
+            if fixed_keep is not None:
+                if size <= fixed_keep + _NOTICE_RESERVE:
+                    continue
+                keep = fixed_keep
+            else:
+                keep = max(_MIN_KEPT_CHARS, size - (total - budget) - _NOTICE_RESERVE)
+                if size <= _MIN_KEPT_CHARS or keep >= size:
+                    continue
             shrunk = _shrunk(part, keep)
             new_parts[j] = shrunk
             total -= size - len(shrunk.model_response_str())
@@ -110,8 +129,9 @@ def cap_message_history(messages: list[ModelMessage]) -> list[ModelMessage]:
     out = list(messages)
     protected_from = max(0, len(out) - _PROTECTED_TAIL)
     # Oldest results first; the newest messages only as a last resort, since a request over the limit fails anyway.
-    total = _shrink_pass(out, range(protected_from), total, budget)
-    total = _shrink_pass(out, range(protected_from, len(out)), total, budget)
+    for keep in _OLD_KEEP_TIERS:
+        total = _shrink_pass(out, range(protected_from), total, budget, keep)
+    total = _shrink_pass(out, range(protected_from, len(out)), total, budget, None)
 
     if total > budget:
         logger.warning(

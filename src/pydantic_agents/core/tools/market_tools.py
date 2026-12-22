@@ -73,11 +73,11 @@ register_tool(
     "get_stock_ticker_data",
     get_stock_ticker_data,
     "Fetch live stock/crypto financial metrics.",
-    ["finance", "pricing", "search"],
+    ["finance", "pricing"],
 )
 register_tool(
     "get_historical_prices",
     get_historical_prices,
     "Fetch historical price movements (the 'chart data') for a ticker.",
-    ["finance", "pricing", "search"],
+    ["finance", "pricing"],
 )

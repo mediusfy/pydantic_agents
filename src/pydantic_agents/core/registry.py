@@ -5,6 +5,7 @@ from typing import Any
 
 import logfire
 from pydantic_ai import Agent
+from pydantic_ai.usage import RunUsage
 
 from pydantic_agents.core.exceptions import (
     AgentExecutionError,
@@ -155,6 +156,9 @@ class AgentRegistry:
         visited: frozenset[str] = frozenset({*(existing.get("visited_agents") or ()), name})
         chain: tuple[str, ...] = (*(existing.get("delegation_chain") or ()), name)
         child_sem = asyncio.Semaphore(max(1, settings.max_concurrent_child_delegations))
+        # Children that share this run's usage object report their tokens into ``delegated_usage`` so this run's
+        # platform_metrics row counts only its own requests (see adapters/agents.py).
+        parent_delegated = existing.get("delegated_usage")
         run_id = existing.get("run_id") or run_id_var.get() or ""
         token = current_run_context.set(
             {
@@ -164,6 +168,8 @@ class AgentRegistry:
                 "visited_agents": visited,
                 "delegation_chain": chain,
                 "child_semaphore": child_sem,
+                "delegated_usage": RunUsage(),
+                "parent_delegated_usage": parent_delegated,
             }
         )
         try:

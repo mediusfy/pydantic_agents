@@ -101,6 +101,9 @@ register_tool(
     "search_news",
     search_news,
     "Search news articles and recent events",
-    ["web", "search", "planning", "pricing", "news"],
+    ["pricing", "news"],
 )
-register_tool("get_weather_forecast", get_weather_forecast, "Get weather forecast by lat/lon", ["web", "planning"])
+# Market data, news and weather served the personal agents retired in #84. They stay in categories no SDLC agent is
+# assigned ("finance", "pricing", "news", "travel"): listed under "search"/"web"/"planning" they were sent to cto,
+# security, backend, test_eng, ba and planner on every request, as schema tokens and as tools the model might call.
+register_tool("get_weather_forecast", get_weather_forecast, "Get weather forecast by lat/lon", ["travel"])

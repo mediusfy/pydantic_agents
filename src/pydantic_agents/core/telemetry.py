@@ -4,6 +4,8 @@ import logging
 import time
 from typing import Any
 
+import anyio
+
 from pydantic_agents.core.limits import run_id_var
 from pydantic_agents.core.utils import rotate_log
 
@@ -49,7 +51,10 @@ class Telemetry:
         finally:
             duration = time.time() - start
             try:
-                await self.log_call(agent_name, duration, success)
+                # Shielded: a run cancelled through an anyio cancel scope (an MCP client that disconnected or timed
+                # out) would otherwise cancel this write too, and the failure would leave no trace.
+                with anyio.CancelScope(shield=True):
+                    await self.log_call(agent_name, duration, success)
             except Exception as e:
                 logger.warning("Telemetry logging failed for %s: %s", agent_name, e)
 

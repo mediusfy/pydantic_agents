@@ -1,8 +1,10 @@
 import inspect
 import logging
+import os
 import time
 from collections.abc import Callable
 from functools import wraps
+from typing import Any
 
 import logfire
 
@@ -12,11 +14,14 @@ logger = logging.getLogger(__name__)
 
 
 class ToolDef:
-    def __init__(self, name: str, fn: Callable, description: str, categories: list[str]):
+    def __init__(
+        self, name: str, fn: Callable, description: str, categories: list[str], requires_workspace: bool = False
+    ):
         self.name = name
         self.fn = fn
         self.description = description
         self.categories = categories
+        self.requires_workspace = requires_workspace
 
 
 tool_registry: dict[str, ToolDef] = {}
@@ -84,12 +89,41 @@ def _wrap_tool_with_tracing(fn: Callable, tool_name: str) -> Callable:
     return sync_wrapper
 
 
-def register_tool(name: str, fn: Callable, description: str, categories: list[str] | None = None):
+def register_tool(
+    name: str,
+    fn: Callable,
+    description: str,
+    categories: list[str] | None = None,
+    *,
+    requires_workspace: bool = False,
+):
+    """Register a shared tool. ``requires_workspace`` hides it from the model while the sandbox root is empty."""
     categories = categories or []
     existing = tool_registry.get(name)
     if existing is not None and existing.fn is not fn:
         raise ValueError(f"Tool '{name}' is already registered by {existing.fn.__module__}.{existing.fn.__qualname__}")
-    tool_registry[name] = ToolDef(name, fn, description, categories)
+    tool_registry[name] = ToolDef(name, fn, description, categories, requires_workspace)
+
+
+def workspace_has_files() -> bool:
+    """True when the current sandbox root exists and holds at least one entry."""
+    from pydantic_agents.core.utils import sandbox_root
+
+    try:
+        with os.scandir(sandbox_root()) as entries:
+            return next(entries, None) is not None
+    except OSError:
+        return False
+
+
+async def _hide_without_workspace(ctx: Any, tool_def: Any) -> Any:
+    """pydantic_ai ``prepare`` hook: drop a file tool from the request while there are no files to read.
+
+    The deployed server's sandbox root is an empty directory, so on MCP calls read_file, list_dir and the code
+    searches could only ever return nothing: their schemas cost tokens on every request and the model spent turns
+    exploring an empty tree. A pipeline that points the sandbox at its generated code gets them back.
+    """
+    return tool_def if workspace_has_files() else None
 
 
 def get_tools_for_agent(categories: list[str]) -> list[tuple[str, Callable]]:
@@ -132,7 +166,8 @@ def apply_tools(agent, categories: list[str]):
     for name, fn in tools:
         if name not in attached:
             wrapped = _wrap_tool_with_tracing(fn, name)
+            prepare = _hide_without_workspace if tool_registry[name].requires_workspace else None
             if _tool_takes_context(fn):
-                agent.tool(wrapped)
+                agent.tool(wrapped, prepare=prepare)
             else:
-                agent.tool_plain(wrapped)
+                agent.tool_plain(wrapped, prepare=prepare)
