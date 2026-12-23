@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           count="${COMMITS_INPUT:-10}"
-          if ! [[ "$count" =~ ^[0-9]+$ ]] || [ "$count" -lt 1 ] || [ "$count" -gt 100 ]; then
+          if ! [[ "$count" =~ ^[0-9]{1,3}$ ]] || [ "$count" -lt 1 ] || [ "$count" -gt 100 ]; then
             echo "::error::commits must be a whole number from 1 to 100"
             exit 1
           fi
@@ -103,6 +103,19 @@ jobs:
               done
             else
               echo "::error::git ls-remote failed (exit $status)"
+              exit 1
+            fi
+
+            # The branch is writable by anyone with repo write access: refuse a
+            # link or non-regular file so it cannot redirect the job's writes.
+            for p in "$work/.ai" "$work/$CONTEXT_FILE"; do
+              if [ -L "$p" ]; then
+                echo "::error::$p is a symlink on $CONTEXT_BRANCH; refusing to write through it"
+                exit 1
+              fi
+            done
+            if [ -e "$work/$CONTEXT_FILE" ] && [ ! -f "$work/$CONTEXT_FILE" ]; then
+              echo "::error::$CONTEXT_FILE on $CONTEXT_BRANCH is not a regular file"
               exit 1
             fi
 

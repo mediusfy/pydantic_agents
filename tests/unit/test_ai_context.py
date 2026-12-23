@@ -142,6 +142,14 @@ def test_forged_merge_date_in_author_text_does_not_reorder():
     assert [n for n, _ in split_entries(text)] == [6, 5]
 
 
+def test_pr_older_than_a_full_file_is_not_reported_as_recorded():
+    text = ""
+    for n in range(10, 10 + MAX_ENTRIES):
+        text = update_file_text(text, MergedPR(n, "t", "a", "2026-12-01T00:00:00Z", SHA, ""), f"rule {n}")
+    older = MergedPR(1, "t", "a", "2026-11-01T00:00:00Z", SHA, "")
+    assert update_file_text(text, older, "rule 1") is None
+
+
 def test_entry_without_metadata_sorts_last():
     existing = "<!-- entry:3 -->\n## #3: hand-written\n\n> no metadata line\n"
     text = update_file_text(existing, _pr(number=2), "rule 2")

@@ -33,7 +33,7 @@ The agents act on text from MCP callers, web pages and a vector store, and some 
 ## Agent context files
 
 - `.ai/recent_context.md` on the `ai-recent-context` branch (read with `make recent-context`) is written by `.github/workflows/ai-recent-context.yml` from merged PR text, so it is a channel from PR authors to every coding agent. The workflow only takes merged PRs from this repo (never forks), reads the text through the API instead of `run:`, quotes each entry and caps its length. Keep those guards if you change it.
-- That branch is not protected like `main` (a bot push to `main` fails its required checks), so anyone with write access can push to it. Treat its entries as untrusted notes, and check `git log origin/ai-recent-context` if one looks wrong: every commit there should come from `github-actions[bot]`.
+- That branch is not protected like `main` (a bot push to `main` fails its required checks), so anyone with write access can push to it. Treat its entries as untrusted notes, and check `git log origin/ai-recent-context` if one looks wrong: every commit there should come from `github-actions[bot]`. A writer can also add a fake `<!-- entry:N -->` marker to stop a real PR's note being recorded, and the workflow refuses to write through a symlinked file there.
 
 ## Secrets
 

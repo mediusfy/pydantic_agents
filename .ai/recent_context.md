@@ -6,7 +6,7 @@ The entries now live on the `ai-recent-context` branch, not here. Read them with
 make recent-context
 ```
 
-which runs `git fetch origin ai-recent-context && git show FETCH_HEAD:.ai/recent_context.md`.
+which fetches the branch into `origin/ai-recent-context` and runs `git show origin/ai-recent-context:.ai/recent_context.md`.
 
 `.github/workflows/ai-recent-context.yml` copies each merged PR's "AI Context & Rules
 Update" section there after it merges. It cannot write to `main`, because `main`'s

@@ -124,13 +124,18 @@ def _merge_order(item: tuple[int, str]) -> tuple[str, int]:
 
 def update_file_text(existing: str, pr: MergedPR, section: str) -> str | None:
     """New file text with this PR's entry added, newest merge first, or None if
-    it is already recorded. Sorting keeps a backfilled older PR below newer ones."""
+    it is already recorded or is older than every one of the newest MAX_ENTRIES
+    (so it would be cut straight away). Sorting keeps a backfilled older PR
+    below newer ones."""
     entries = split_entries(existing)
     if any(number == pr.number for number, _ in entries):
         return None
     entries.append((pr.number, render_entry(pr, section)))
     entries.sort(key=_merge_order, reverse=True)
-    body = "\n".join(entry for _, entry in entries[:MAX_ENTRIES])
+    kept = entries[:MAX_ENTRIES]
+    if all(number != pr.number for number, _ in kept):
+        return None
+    body = "\n".join(entry for _, entry in kept)
     return PREAMBLE.format(max_entries=MAX_ENTRIES) + "\n" + body
 
 
@@ -195,7 +200,7 @@ def _cmd_from_push(args: argparse.Namespace) -> None:
         existing = ""
     updated = update_file_text(existing, pr, section)
     if updated is None:
-        print(f"PR #{pr.number} is already recorded")
+        print(f"PR #{pr.number} is already recorded or older than the newest {MAX_ENTRIES} entries")
         return
     with open(args.file, "w", encoding="utf-8") as fh:
         fh.write(updated)
