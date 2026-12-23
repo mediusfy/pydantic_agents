@@ -1,12 +1,28 @@
 name: AI recent context
 
-# On each push to main, copies the merged PR's "AI Context & Rules Update"
-# section into .ai/recent_context.md (.github/scripts/ai_context.py). Only merged same-repo
-# PRs count, PR text reaches the script through env and the API, never `run:`.
+# On each push to main, copies merged PRs' "AI Context & Rules Update" sections
+# into .ai/recent_context.md on the `ai-recent-context` branch
+# (.github/scripts/ai_context.py). Only merged same-repo PRs count, and PR text
+# reaches the script through the API, never `run:`.
+#
+# The file lives on its own branch because main's branch protection requires
+# status checks that a bot commit never gets, so a direct push to main is always
+# rejected. Read it with `make recent-context`.
+#
+# Each run reconciles the last RECENT_COMMITS first-parent commits of main, not
+# only the pushed one, so a failed or skipped run is caught up by a later run
+# within that window. Already-recorded PRs are skipped. workflow_dispatch can
+# look further back (up to 100 commits).
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      commits:
+        description: "How many first-parent commits of main to reconcile (1-100)"
+        required: false
+        default: "10"
 
 permissions:
   contents: read
@@ -15,10 +31,14 @@ concurrency:
   group: ai-recent-context
   cancel-in-progress: false
 
+env:
+  CONTEXT_BRANCH: ai-recent-context
+  CONTEXT_FILE: .ai/recent_context.md
+
 jobs:
   append:
-    # Our own push below uses GITHUB_TOKEN and so triggers no new run; the
-    # actor check also stops a loop if a different token is ever used.
+    # Our own push goes to CONTEXT_BRANCH, not main, so it cannot trigger this
+    # workflow; the actor check also stops a loop if that ever changes.
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,39 +52,94 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
 
-      # Each attempt resets to the current main and regenerates the file, so a
-      # newer main never needs a merge; a rejected push with main unchanged means branch
-      # protection, and each case gets its own error.
-      - name: Record the merged PR and push
+      # Each attempt starts from the current context branch and regenerates
+      # the entries, so a concurrent update never needs a merge.
+      - name: Record merged PRs and push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUSH_SHA: ${{ github.sha }}
+          COMMITS_INPUT: ${{ inputs.commits }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          set -euo pipefail
+          count="${COMMITS_INPUT:-10}"
+          if ! [[ "$count" =~ ^[0-9]{1,3}$ ]] || [ "$count" -lt 1 ] || [ "$count" -gt 100 ]; then
+            echo "::error::commits must be a whole number from 1 to 100"
+            exit 1
+          fi
+          script="$PWD/.github/scripts/ai_context.py"
+          mapfile -t shas < <(git rev-list --first-parent --reverse -n "$count" HEAD)
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          work="$RUNNER_TEMP/context"
+
           for attempt in 1 2 3; do
-            git fetch -q origin main
-            git reset -q --hard origin/main
-            base=$(git rev-parse HEAD)
-            out=$(python3 .github/scripts/ai_context.py from-push \
-              --repo "$GITHUB_REPOSITORY" --sha "$PUSH_SHA" --file .ai/recent_context.md)
-            echo "$out"
-            if git diff --quiet; then
-              exit 0
-            fi
-            pr=$(printf '%s\n' "$out" | sed -n 's/^recorded PR #\([0-9][0-9]*\) .*/\1/p')
-            git commit -q -am "chore(ai): record PR #${pr} in .ai/recent_context.md"
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-            git fetch -q origin main
-            if [ "$(git rev-parse origin/main)" = "$base" ]; then
-              echo "::error::Push to main was rejected and main had not moved, so branch protection blocks github-actions[bot]. Allow it to bypass, or use an App token."
+            rm -rf "$work"
+            git worktree prune
+            # Drop the local branch left by a rejected attempt (prune has just
+            # released it) so it can be rebuilt from origin or as an orphan.
+            git branch -q -D "$CONTEXT_BRANCH" 2>/dev/null || true
+            # ls-remote exits 2 only when the branch is missing; any other
+            # failure stops the job instead of re-seeding an existing branch.
+            status=0
+            git ls-remote --exit-code --heads origin "$CONTEXT_BRANCH" >/dev/null || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "updating existing $CONTEXT_BRANCH"
+              git fetch -q origin "+refs/heads/$CONTEXT_BRANCH:refs/remotes/origin/$CONTEXT_BRANCH"
+              git worktree add -q -B "$CONTEXT_BRANCH" "$work" "origin/$CONTEXT_BRANCH"
+            elif [ "$status" -eq 2 ]; then
+              echo "$CONTEXT_BRANCH does not exist yet; creating it"
+              # First run: an orphan branch seeded with the newest entries main
+              # still has in its history.
+              git worktree add -q --detach "$work"
+              git -C "$work" checkout -q --orphan "$CONTEXT_BRANCH"
+              git -C "$work" rm -rqf .
+              mkdir -p "$work/$(dirname "$CONTEXT_FILE")"
+              for c in $(git rev-list HEAD -- "$CONTEXT_FILE"); do
+                if git show "$c:$CONTEXT_FILE" 2>/dev/null | grep -q '^<!-- entry:[0-9]* -->$'; then
+                  git show "$c:$CONTEXT_FILE" > "$work/$CONTEXT_FILE"
+                  echo "seeded from $CONTEXT_FILE at ${c:0:7}"
+                  break
+                fi
+              done
+            else
+              echo "::error::git ls-remote failed (exit $status)"
               exit 1
             fi
-            echo "main moved during attempt ${attempt}; rebuilding from the new main"
+
+            # The branch is writable by anyone with repo write access: refuse a
+            # link or non-regular file so it cannot redirect the job's writes.
+            for p in "$work/.ai" "$work/$CONTEXT_FILE"; do
+              if [ -L "$p" ]; then
+                echo "::error::$p is a symlink on $CONTEXT_BRANCH; refusing to write through it"
+                exit 1
+              fi
+            done
+            if [ -e "$work/$CONTEXT_FILE" ] && [ ! -f "$work/$CONTEXT_FILE" ]; then
+              echo "::error::$CONTEXT_FILE on $CONTEXT_BRANCH is not a regular file"
+              exit 1
+            fi
+
+            recorded=()
+            for sha in "${shas[@]}"; do
+              out=$(python3 "$script" from-push --repo "$GITHUB_REPOSITORY" --sha "$sha" --file "$work/$CONTEXT_FILE")
+              echo "$out"
+              pr=$(printf '%s\n' "$out" | sed -n 's/^recorded PR #\([0-9][0-9]*\) .*/\1/p')
+              if [ -n "$pr" ]; then recorded+=("#$pr"); fi
+            done
+
+            git -C "$work" add -A
+            if git -C "$work" diff --cached --quiet; then
+              echo "nothing new to record"
+              exit 0
+            fi
+            msg="chore(ai): record ${recorded[*]:-seed entries} in $CONTEXT_FILE"
+            git -C "$work" commit -q -m "$msg"
+            if git -C "$work" push -q origin "HEAD:refs/heads/$CONTEXT_BRANCH"; then
+              echo "pushed: $msg"
+              exit 0
+            fi
+            echo "push to $CONTEXT_BRANCH was rejected on attempt ${attempt}; rebuilding from the new tip"
           done
-          echo "::error::main kept moving during 3 attempts; giving up. Re-run this job to record the PR."
+          echo "::error::Push to $CONTEXT_BRANCH was rejected 3 times. If the branch is protected, let github-actions[bot] push to it; otherwise re-run this job."
           exit 1

@@ -17,6 +17,6 @@
 
 ## AI Context & Rules Update
 
-<!-- One to five lines for coding agents: a new convention, an architectural shift, a rule that changed or a gotcha found. Write "None" if nothing changed. When this PR merges, this section is copied into .ai/recent_context.md. -->
+<!-- One to five lines for coding agents: a new convention, an architectural shift, a rule that changed or a gotcha found. Write "None" if nothing changed. When this PR merges, this section is copied into .ai/recent_context.md on the ai-recent-context branch (make recent-context). -->
 
 None

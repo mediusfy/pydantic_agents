@@ -346,6 +346,7 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- The "AI recent context" workflow failed on every merge since 2026-12-01 because `main`'s branch protection rejects its bot push (required status checks). It now writes `.ai/recent_context.md` to an unprotected `ai-recent-context` branch, read with `make recent-context`, and reconciles the last 10 commits of `main` on each run (or more via `workflow_dispatch`), so the missed PRs are recorded and a failed run is caught up by a later run within 10 merges (beyond that, dispatch with a larger `commits`); entries are kept in merge order, so a backfilled older PR goes below newer ones. The file on `main` now only points there.
 - The history cap also cuts long string arguments of old tool calls to 1,000 characters (fixed size, JSON kept valid).
   Tools such as `scan_for_secrets(content)` made the model write a whole artifact out as an argument, and that copy was
   resent on every later request: only tool results were ever shrunk.
