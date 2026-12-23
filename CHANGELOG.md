@@ -346,6 +346,10 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `platform_metrics` stored 0 input, output and cached tokens (and $0 cost) for every run on a reasoning model since late
+  November: pydantic-ai 1.61 drops a response's whole usage when genai-prices returns a field it does not know, and
+  genai-prices 0.1.x returns `output_reasoning_tokens` for GLM 5.3 behind `deepseek-v4-pro`. `genai-prices` is now
+  pinned `>=0.0.62,<0.1`, the bound later pydantic-ai 1.x releases use; LiteLLM's spend logs had the real counts all along.
 - The "AI recent context" workflow failed on every merge since 2026-12-01 because `main`'s branch protection rejects its bot push (required status checks). It now writes `.ai/recent_context.md` to an unprotected `ai-recent-context` branch, read with `make recent-context`, and reconciles the last 10 commits of `main` on each run (or more via `workflow_dispatch`), so the missed PRs are recorded and a failed run is caught up by a later run within 10 merges (beyond that, dispatch with a larger `commits`); entries are kept in merge order, so a backfilled older PR goes below newer ones. The file on `main` now only points there.
 - The history cap also cuts long string arguments of old tool calls to 1,000 characters (fixed size, JSON kept valid).
   Tools such as `scan_for_secrets(content)` made the model write a whole artifact out as an argument, and that copy was

@@ -1096,10 +1096,12 @@ fsspec==2026.9.0 \
     # via
     #   huggingface-hub
     #   torch
-genai-prices==0.1.12 \
-    --hash=sha256:89d98303c5b7a366a05136ba03884c5951ec9a9ceb28fef62c7fa719f2828182 \
-    --hash=sha256:d1493977cb7f61bc436516a166f644f5bbb01e1a83365e2914c99c6298f77ca4
-    # via pydantic-ai-slim
+genai-prices==0.0.73 \
+    --hash=sha256:64dfbbf55df91db6b74ff2b24ac752b8154952e0aed4e62868d6cd42710bf742 \
+    --hash=sha256:ddad5b23dadd7aac8a58ab5af7506addb062114037e96427324703e50bc35077
+    # via
+    #   pydantic-agents (pyproject.toml)
+    #   pydantic-ai-slim
 google-ai-generativelanguage==0.6.15 \
     --hash=sha256:5a03ef86377aa184ffef3662ca28f19eeee158733e45d7947982eb953c6ebb6c \
     --hash=sha256:8f6d9dc4c12b065fe2d0289026171acea5183ebf2d0b11cefe12f3821e159ec3

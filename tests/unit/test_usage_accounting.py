@@ -256,3 +256,44 @@ async def test_a_run_on_a_named_model_that_fails_after_a_response_keeps_its_toke
     (row,) = rows
     assert row["success"] is False
     assert row["input_tokens"] > 0
+
+
+async def test_a_reasoning_model_behind_litellm_records_its_tokens(rows, monkeypatch):
+    """A completion reporting reasoning tokens, as GLM 5.3 behind the deepseek-v4-pro group does, keeps its usage.
+
+    pydantic-ai 1.61 reads usage through genai-prices and drops all of it when genai-prices returns a field it does
+    not know; genai-prices 0.1.x returns output_reasoning_tokens, so every such run was stored with 0 tokens.
+    """
+    import httpx
+    from openai import AsyncOpenAI
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    body = {
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "created": 1,
+        "model": "deepseek-v4-pro",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "OK"}}],
+        "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 40,
+            "total_tokens": 160,
+            "completion_tokens_details": {"reasoning_tokens": 30},
+            "prompt_tokens_details": {"cached_tokens": 50},
+        },
+    }
+    client = AsyncOpenAI(
+        base_url="http://litellm.invalid/v1",
+        api_key="test",
+        max_retries=0,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200, json=body))),
+    )
+    model = OpenAIChatModel("deepseek-v4-pro", provider=OpenAIProvider(openai_client=client))
+    monkeypatch.setattr("pydantic_ai.models.ALLOW_MODEL_REQUESTS", True)  # the transport is mocked: nothing leaves
+
+    await provider_module.PydanticAIAgentProvider().run_agent(asyncio.Semaphore(1), "review", Agent(model), "p")
+
+    (row,) = rows
+    assert (row["input_tokens"], row["output_tokens"], row["cached_input_tokens"]) == (120, 40, 50)
+    assert row["cost_usd"] > 0
