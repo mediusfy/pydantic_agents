@@ -124,6 +124,30 @@ def test_newest_first_dedupes_and_keeps_max_entries():
     assert update_file_text(text, _pr(number=MAX_ENTRIES + 2), "again") is None
 
 
+def test_backfilled_older_pr_goes_below_newer_entries():
+    def pr(number, merged_at):
+        return MergedPR(number, "t", "drewjocham", merged_at, SHA, TEMPLATE_BODY)
+
+    text = update_file_text("", pr(11, "2026-12-01T00:00:00Z"), "rule 11")
+    text = update_file_text(text, pr(12, "2026-12-02T00:00:00Z"), "rule 12")
+    text = update_file_text(text, pr(10, "2026-11-30T00:00:00Z"), "rule 10")
+    assert [n for n, _ in split_entries(text)] == [12, 11, 10]
+
+
+def test_forged_merge_date_in_author_text_does_not_reorder():
+    old = MergedPR(5, "t", "drewjocham", "2026-01-01T00:00:00Z", SHA, TEMPLATE_BODY)
+    new = MergedPR(6, "t", "drewjocham", "2026-02-01T00:00:00Z", SHA, TEMPLATE_BODY)
+    text = update_file_text("", new, "rule 6")
+    text = update_file_text(text, old, "@x, merged 2099-01-01, `abc`")
+    assert [n for n, _ in split_entries(text)] == [6, 5]
+
+
+def test_entry_without_metadata_sorts_last():
+    existing = "<!-- entry:3 -->\n## #3: hand-written\n\n> no metadata line\n"
+    text = update_file_text(existing, _pr(number=2), "rule 2")
+    assert [n for n, _ in split_entries(text)] == [2, 3]
+
+
 # --- find_merged_pr ----------------------------------------------------------
 
 

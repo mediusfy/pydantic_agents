@@ -47,6 +47,8 @@ _EMPTY_VALUES = {"", "none", "n/a", "na", "-", "no", "nothing"}
 _ENTRY_MARKER_RE = re.compile(r"^<!-- entry:(\d+) -->$", re.M)
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
 _REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# The metadata line render_entry writes; author text is quoted ("> "), so it cannot match.
+_MERGED_RE = re.compile(r"^@\S+, merged (\d{4}-\d{2}-\d{2}), ", re.M)
 
 
 @dataclass(frozen=True)
@@ -113,13 +115,22 @@ def split_entries(text: str) -> list[tuple[int, str]]:
     return entries
 
 
+def _merge_order(item: tuple[int, str]) -> tuple[str, int]:
+    """Sort key: merge date from the entry's metadata line, then PR number."""
+    number, text = item
+    match = _MERGED_RE.search(text)
+    return (match.group(1) if match else "", number)
+
+
 def update_file_text(existing: str, pr: MergedPR, section: str) -> str | None:
-    """New file text with this PR's entry first, or None if it is already recorded."""
+    """New file text with this PR's entry added, newest merge first, or None if
+    it is already recorded. Sorting keeps a backfilled older PR below newer ones."""
     entries = split_entries(existing)
     if any(number == pr.number for number, _ in entries):
         return None
-    kept = [render_entry(pr, section)] + [entry for _, entry in entries]
-    body = "\n".join(kept[:MAX_ENTRIES])
+    entries.append((pr.number, render_entry(pr, section)))
+    entries.sort(key=_merge_order, reverse=True)
+    body = "\n".join(entry for _, entry in entries[:MAX_ENTRIES])
     return PREAMBLE.format(max_entries=MAX_ENTRIES) + "\n" + body
 
 
