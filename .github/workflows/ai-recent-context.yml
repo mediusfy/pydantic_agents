@@ -10,8 +10,9 @@ name: AI recent context
 # rejected. Read it with `make recent-context`.
 #
 # Each run reconciles the last RECENT_COMMITS first-parent commits of main, not
-# only the pushed one, so a failed or skipped run is caught up by the next one.
-# Already-recorded PRs are skipped. workflow_dispatch can look further back.
+# only the pushed one, so a failed or skipped run is caught up by a later run
+# within that window. Already-recorded PRs are skipped. workflow_dispatch can
+# look further back (up to 100 commits).
 
 on:
   push:
