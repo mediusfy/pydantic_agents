@@ -49,6 +49,8 @@ async def _ensure_table(conn: Any) -> None:
         """
     )
     await conn.execute("ALTER TABLE platform_metrics ADD COLUMN IF NOT EXISTS run_id TEXT")
+    # Input tokens served from the provider's prefix cache (part of input_tokens, billed at about 1/30 the rate).
+    await conn.execute("ALTER TABLE platform_metrics ADD COLUMN IF NOT EXISTS cached_input_tokens INTEGER")
     await conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_platform_metrics_agent_created ON platform_metrics (agent, created_at DESC)"
     )
@@ -102,18 +104,27 @@ def estimate_cost_usd(
     output_tokens: int | None,
     *,
     model_name: str | None = None,
+    cached_input_tokens: int | None = None,
 ) -> float | None:
-    """Estimated USD cost for a call's token counts, or None when neither input nor output tokens were reported."""
+    """Estimated USD cost for a call's token counts, or None when neither input nor output tokens were reported.
+
+    ``cached_input_tokens`` is the part of ``input_tokens`` read from the provider's prefix cache, priced at the
+    cached rate; the rest of the input is priced as a cache miss.
+    """
     if input_tokens is None and output_tokens is None:
         return None
     resolved_model = (model_name if model_name is not None else _agent_model_name(agent_name)).lower()
     if any(hint in resolved_model for hint in _SUBAGENT_MODEL_HINTS):
         in_rate = settings.cost_subagent_input_per_1m_usd
+        cached_rate = settings.cost_subagent_cached_input_per_1m_usd
         out_rate = settings.cost_subagent_output_per_1m_usd
     else:
         in_rate = settings.cost_default_input_per_1m_usd
+        cached_rate = settings.cost_default_cached_input_per_1m_usd
         out_rate = settings.cost_default_output_per_1m_usd
-    in_cost = max(0, input_tokens or 0) * in_rate / 1_000_000.0
+    total_in = max(0, input_tokens or 0)
+    cached = min(total_in, max(0, cached_input_tokens or 0))
+    in_cost = ((total_in - cached) * in_rate + cached * cached_rate) / 1_000_000.0
     out_cost = max(0, output_tokens or 0) * out_rate / 1_000_000.0
     return round(in_cost + out_cost, 8)
 
@@ -128,13 +139,21 @@ async def record_call(
     output_tokens: int | None = None,
     cost_usd: float | None = None,
     verdict: str | None = None,
+    cached_input_tokens: int | None = None,
 ) -> None:
     """Insert one row for an agent call. Never raises."""
     if not enabled():
         return
     effective_run_id = run_id if run_id is not None else (run_id_var.get() or None)
+    if cached_input_tokens is not None:
+        # Stored as priced: never negative, and never more than input_tokens when that is known.
+        cached_input_tokens = max(0, cached_input_tokens)
+        if input_tokens is not None:
+            cached_input_tokens = min(cached_input_tokens, input_tokens)
     effective_cost = (
-        cost_usd if cost_usd is not None else estimate_cost_usd(agent, input_tokens, output_tokens)
+        cost_usd
+        if cost_usd is not None
+        else estimate_cost_usd(agent, input_tokens, output_tokens, cached_input_tokens=cached_input_tokens)
     )
 
     async def _op(conn: Any) -> None:
@@ -142,8 +161,9 @@ async def record_call(
         await conn.execute(
             """
             INSERT INTO platform_metrics
-                (id, agent, run_id, duration, success, input_tokens, output_tokens, cost_usd, verdict)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                (id, agent, run_id, duration, success, input_tokens, output_tokens, cost_usd, verdict,
+                 cached_input_tokens)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             """,
             f"pm_{uuid.uuid4().hex[:12]}",
             agent,
@@ -154,6 +174,7 @@ async def record_call(
             output_tokens,
             effective_cost,
             verdict,
+            cached_input_tokens,
         )
 
     try:
@@ -204,6 +225,7 @@ _USAGE_SQL = """
            count(input_tokens)                                       AS runs_with_tokens,
            sum(input_tokens)                                         AS input_tokens,
            sum(output_tokens)                                        AS output_tokens,
+           sum(cached_input_tokens)                                  AS cached_input_tokens,
            sum(cost_usd)                                             AS cost_usd,
            count(*) FILTER (WHERE verdict = 'passed')                AS verdict_passed,
            count(*) FILTER (WHERE verdict = 'failed')                AS verdict_failed,
@@ -265,6 +287,8 @@ def format_usage(rows: list[dict[str, Any]], days: int, agent: str = "") -> str:
             tokens = "tokens n/a (no run in this window reported token usage)"
         else:
             tokens = f"tokens in={int(r['input_tokens'] or 0)} out={int(r['output_tokens'] or 0)}"
+            if r.get("cached_input_tokens") is not None:
+                tokens += f" (cached in={int(r['cached_input_tokens'])})"
             if with_tokens < runs:
                 tokens += f" (only {with_tokens} of {runs} runs reported tokens; the rest are NULL, not zero)"
         cost_val = r.get("cost_usd")

@@ -4,11 +4,36 @@ from pydantic_agents.core.exceptions import PathTraversalError
 from pydantic_agents.core.tools.registry import register_tool
 from pydantic_agents.core.utils import resolve_sandboxed, safe_write, sandbox_root
 
-_READ_FILE_MAX_CHARS = 256 * 1024
+# One read_file result is resent with every later request of the run, so it is kept to about 12k tokens; a longer
+# file is read in pages with ``offset``. (It was 256 KB, about 64k tokens, per call.)
+_READ_FILE_MAX_CHARS = 48_000
+# Most entries a listing returns; the rest are counted, not shown.
+MAX_LISTED_ENTRIES = 200
 
 
-def read_file(filepath: str) -> str:
-    """Read the contents of a file from the repository. Useful for reusing existing code."""
+def cap_listing(entries: list[str], offset: int | None = None) -> list[str]:
+    """``entries`` cut to ``MAX_LISTED_ENTRIES``, with a last line saying how many were left out.
+
+    With ``offset`` (a caller that pages), the page starts there and the last line names the next offset, so the
+    whole listing stays reachable; without it the line asks the caller to narrow the path or pattern.
+    """
+    start = max(0, offset or 0)
+    page = entries[start : start + MAX_LISTED_ENTRIES]
+    left_out = len(entries) - start - len(page)
+    if left_out <= 0:
+        return page
+    if offset is None:
+        return [*page, f"... ({left_out} more not shown; narrow the path or pattern)"]
+    return [*page, f"... ({left_out} more not shown; call again with offset={start + len(page)} for the next page)"]
+
+
+def read_file(filepath: str, offset: int = 0) -> str:
+    """Read a file from the repository. Useful for reusing existing code.
+
+    Args:
+        filepath: Path of the file, relative to the repository root.
+        offset: Character to start from. A long file is returned in pages; the truncation notice gives the next offset.
+    """
     try:
         path = resolve_sandboxed(filepath)
     except PathTraversalError as e:
@@ -17,15 +42,21 @@ def read_file(filepath: str) -> str:
         content = path.read_text(errors="replace")
     except Exception as e:
         return f"Error reading file: {e}"
-    if len(content) > _READ_FILE_MAX_CHARS:
-        return content[:_READ_FILE_MAX_CHARS] + f"\n... (truncated at {_READ_FILE_MAX_CHARS} characters)"
-    return content
+    offset = max(0, offset)
+    page = content[offset : offset + _READ_FILE_MAX_CHARS]
+    end = offset + len(page)
+    if end < len(content):
+        return page + (
+            f"\n... (truncated: characters {offset}-{end} of {len(content)} shown; "
+            f"call read_file again with offset={end} for more)"
+        )
+    return page
 
 
-def list_dir(directory: str = ".") -> str:
-    """List all files in the given directory. Useful for exploring the repository."""
+def list_dir(directory: str = ".", offset: int = 0) -> str:
+    """List the files in the given directory, 200 at a time; pass ``offset`` for the next page."""
     try:
-        return "\n".join(os.listdir(resolve_sandboxed(directory)))
+        return "\n".join(cap_listing(sorted(os.listdir(resolve_sandboxed(directory))), offset=offset))
     except Exception as e:
         return f"Error listing directory: {e}"
 
@@ -55,7 +86,8 @@ register_tool(
 register_tool(
     "list_dir",
     list_dir,
-    "List all files in the given directory. Useful for exploring the repository layout.",
+    "List the files in the given directory, 200 at a time (pass offset for the next page). "
+    "Useful for exploring the repository layout.",
     ["fs_read"],
     requires_workspace=True,
 )

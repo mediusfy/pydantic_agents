@@ -152,3 +152,47 @@ def test_results_just_over_the_smallest_cut_still_shrink(monkeypatch):
     out = cap_message_history(msgs)
     assert _chars(out) <= 8_000
     assert cap_message_history(out) == out  # and the cut is stable
+
+
+def test_long_tool_call_arguments_are_cut_and_stay_valid(monkeypatch):
+    """A model that echoed a whole artifact as a tool argument must not resend it in full on every request."""
+    monkeypatch.setattr(settings, "agent_request_token_budget", 2_000)  # 8,000 characters
+    artifact = "A" * 30_000
+    msgs = [
+        ModelRequest(parts=[UserPromptPart(content="task")]),
+        ModelResponse(parts=[ToolCallPart(tool_name="scan", args={"content": artifact, "n": 3}, tool_call_id="c0")]),
+        ModelRequest(parts=[ToolReturnPart(tool_name="scan", content="[]", tool_call_id="c0")]),
+        ModelResponse(parts=[TextPart(content="done")]),
+        ModelRequest(parts=[UserPromptPart(content="next")]),
+    ]
+    out = cap_message_history(msgs)
+    args = out[1].parts[0].args_as_dict()
+    assert args["n"] == 3
+    assert len(args["content"]) < 2_000
+    assert "TRUNCATED" in args["content"]
+    assert out[1].parts[0].tool_call_id == "c0"
+    assert msgs[1].parts[0].args["content"] == artifact  # input not mutated
+    # Stable: the processed history fed back in comes out unchanged.
+    assert cap_message_history(out)[1].parts[0].args_as_dict() == args
+
+
+def test_tool_call_arguments_given_as_a_json_string_are_cut(monkeypatch):
+    """Providers can hand back ``args`` as a JSON string; the cut must still apply and the result stay valid."""
+    import json
+
+    monkeypatch.setattr(settings, "agent_request_token_budget", 2_000)  # 8,000 characters
+    artifact = "B" * 30_000
+    raw = json.dumps({"content": artifact, "items": list(range(5))})
+    msgs = [
+        ModelRequest(parts=[UserPromptPart(content="task")]),
+        ModelResponse(parts=[ToolCallPart(tool_name="scan", args=raw, tool_call_id="c0")]),
+        ModelRequest(parts=[ToolReturnPart(tool_name="scan", content="[]", tool_call_id="c0")]),
+        ModelResponse(parts=[TextPart(content="done")]),
+        ModelRequest(parts=[UserPromptPart(content="next")]),
+    ]
+    out = cap_message_history(msgs)
+    args = out[1].parts[0].args_as_dict()
+    assert len(args["content"]) < 2_000
+    assert "TRUNCATED" in args["content"]
+    assert args["items"] == [0, 1, 2, 3, 4]  # non-string values keep their type
+    assert msgs[1].parts[0].args == raw  # input not mutated

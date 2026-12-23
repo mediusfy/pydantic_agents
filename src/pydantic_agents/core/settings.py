@@ -94,7 +94,6 @@ class Settings(BaseSettings):
     service_engineer_model: str = "deepseek-v4-pro"
     qa_executor_model: str = "deepseek-v4-pro"
 
-
     # Pipeline Configuration
     output_dir: Path = Path("./generated-app")
     # Directories the MCP tool seed_project_context may read, separated by os.pathsep (":" on Linux/macOS). Empty means
@@ -172,9 +171,15 @@ class Settings(BaseSettings):
     # source code are not persisted on pod ephemeral disks or developer workstations; redacted when enabled.
     session_trace_enabled: bool = False
     # Token-rate estimates (USD per 1M tokens) used by platform_metrics.estimate_cost_usd when recording agent runs.
-    cost_default_input_per_1m_usd: float = 0.27
-    cost_default_output_per_1m_usd: float = 1.10
+    # Defaults are DeepSeek V4 Pro list prices at peak hours (api-docs.deepseek.com, 2026-12-22): $1.32 input (cache
+    # miss), $0.044 input served from the prefix cache, $3.96 output; off-peak is half. The old 0.27 / 1.10 were V3
+    # rates and understated a cache-missing run 2.4-5x. Input read from the cache is priced at the cached rate.
+    cost_default_input_per_1m_usd: float = 1.32
+    cost_default_cached_input_per_1m_usd: float = 0.044
+    cost_default_output_per_1m_usd: float = 3.96
     cost_subagent_input_per_1m_usd: float = 0.14
+    # Unknown cache pricing for the "subagent" group: priced like uncached input, so it never understates.
+    cost_subagent_cached_input_per_1m_usd: float = 0.14
     cost_subagent_output_per_1m_usd: float = 0.28
     checkpoint_dir: Path = Path("./.claw-checkpoints")
     # Pipeline checkpoint backend: "disk" (JSON files) or "turso" (embedded Turso DB; needs the `turso` extra).

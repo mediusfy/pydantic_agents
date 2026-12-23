@@ -268,7 +268,7 @@ async def test_provider_records_run_id_cost_usd_verdict_and_telemetry_run_id(mon
 
         async def execute(self, sql, *args):
             if "INSERT INTO platform_metrics" in sql:
-                row_id, agent, run_id, duration, success, in_tok, out_tok, cost_usd, verdict = args
+                row_id, agent, run_id, duration, success, in_tok, out_tok, cost_usd, verdict, _cached = args
                 self.db[row_id] = {
                     "id": row_id,
                     "agent": agent,

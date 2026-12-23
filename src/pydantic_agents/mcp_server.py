@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 configure_observability()
 
 logging.basicConfig(level=logging.INFO)
+# The MCP library logs every request at INFO ("Processing request of type ListToolsRequest"), and the LiteLLM gateway
+# lists tools constantly: those lines filled the pod log so that a 3,000-line tail covered only minutes.
+logging.getLogger("mcp.server.lowlevel.server").setLevel(logging.WARNING)
 
 
 def _split_csv(raw: str) -> list[str]:
@@ -305,6 +308,12 @@ async def delegate_to_orchestration_agent(
     from pydantic_agents.core.registry import instrumented_query
 
     register_all_agents()
+    if len(context) + len(task) > settings.agent_request_max_chars:
+        # The same mispaste guard run_<agent> applies: without it a pasted codebase reached the model here.
+        return (
+            f"ERROR: context and task are {len(context) + len(task):,} characters together, over the "
+            f"{settings.agent_request_max_chars:,} limit (agent_request_max_chars). Pass only the relevant excerpt."
+        )
     run_token = run_id_var.set(run_id_var.get() or f"delegate_{uuid.uuid4().hex[:12]}")
 
     full_prompt = (

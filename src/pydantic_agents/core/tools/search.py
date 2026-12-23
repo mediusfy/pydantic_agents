@@ -8,6 +8,7 @@ from typing import Any
 from pydantic_ai import RunContext
 
 from pydantic_agents.core.exceptions import PathTraversalError
+from pydantic_agents.core.tools.fs_tools import cap_listing
 from pydantic_agents.core.tools.registry import register_tool
 from pydantic_agents.core.utils import resolve_sandboxed, sandbox_root
 
@@ -46,7 +47,7 @@ async def search_codebase(ctx: RunContext[Any], pattern: str, path: str = ".", i
             proc.kill()
             return ["Error: Search timed out after 60 seconds. Path might be too large."]
         if proc.returncode == 0:
-            return stdout.decode().strip().splitlines()
+            return cap_listing(stdout.decode().strip().splitlines())
         elif proc.returncode == 1:
             return []
         else:
@@ -77,7 +78,7 @@ def search_files(ctx: RunContext[Any], glob: str) -> list[str]:
     if os.path.isabs(glob) or ".." in Path(glob).parts:
         return []
     matches = pyglob.glob(glob, root_dir=root, recursive=True)
-    return [m for m in matches if (root / m).resolve().is_relative_to(root)]
+    return cap_listing([m for m in matches if (root / m).resolve().is_relative_to(root)])
 
 
 register_tool(

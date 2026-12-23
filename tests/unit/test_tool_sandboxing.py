@@ -135,3 +135,57 @@ def test_search_files_resolves_for_search_agents(agent):
     names = {name for name, _ in get_tools_for_agent(get_tool_categories(agent))}
     assert "search_files" in names
     assert "read_file" in names
+
+
+def test_read_file_pages_a_long_file(tmp_path, monkeypatch):
+    from pydantic_agents.core.tools import fs_tools
+
+    monkeypatch.setenv("ORCHESTRATION_CODEBASE_ROOT", str(tmp_path))
+    text = "".join(f"{i:06d}\n" for i in range(20_000))  # 140,000 characters
+    (tmp_path / "big.txt").write_text(text)
+    first = fs_tools.read_file("big.txt")
+    assert first.startswith(text[: fs_tools._READ_FILE_MAX_CHARS])
+    assert f"offset={fs_tools._READ_FILE_MAX_CHARS}" in first
+    pages, offset = [], 0
+    while True:
+        page = fs_tools.read_file("big.txt", offset=offset)
+        body, _, note = page.partition("\n... (truncated")
+        pages.append(body)
+        if not note:
+            break
+        offset += len(body)
+    assert "".join(pages) == text
+
+
+def test_listings_are_capped(tmp_path, monkeypatch):
+    from pydantic_agents.core.tools import fs_tools
+
+    monkeypatch.setenv("ORCHESTRATION_CODEBASE_ROOT", str(tmp_path))
+    for i in range(fs_tools.MAX_LISTED_ENTRIES + 5):
+        (tmp_path / f"f{i:04d}.go").write_text("")
+    lines = fs_tools.list_dir(".").splitlines()
+    assert len(lines) == fs_tools.MAX_LISTED_ENTRIES + 1
+    assert lines[-1].startswith("... (5 more not shown")
+    assert f"offset={fs_tools.MAX_LISTED_ENTRIES}" in lines[-1]
+    assert len(search_files(MagicMock(), "*.go")) == fs_tools.MAX_LISTED_ENTRIES + 1
+
+
+def test_list_dir_pages_reach_every_entry(tmp_path, monkeypatch):
+    from pydantic_agents.core.tools import fs_tools
+
+    monkeypatch.setenv("ORCHESTRATION_CODEBASE_ROOT", str(tmp_path))
+    names = [f"f{i:04d}" for i in range(2 * fs_tools.MAX_LISTED_ENTRIES + 3)]
+    for n in names:
+        (tmp_path / n).write_text("")
+    seen: list[str] = []
+    offset = 0
+    for _ in range(5):
+        lines = fs_tools.list_dir(".", offset=offset).splitlines()
+        if lines and lines[-1].startswith("... ("):
+            seen += lines[:-1]
+            offset = int(lines[-1].split("offset=")[1].split()[0])
+        else:
+            seen += lines
+            break
+    assert seen == names
+    assert fs_tools.list_dir(".", offset=len(names)) == ""  # past the end: empty, no notice
