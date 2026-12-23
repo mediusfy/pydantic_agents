@@ -7,6 +7,10 @@ dependencies = [
     "pydantic>=2.9.0,<3.0",
     "pydantic-ai>=1.0.0,<2.0",
     "pydantic-ai-slim[anthropic,google,logfire,openai]>=1.61.0,<2.0",
+    # pydantic-ai 1.61 reads token usage through genai-prices and drops the whole usage when that returns a field it
+    # does not know: 0.1.x adds output_reasoning_tokens, so every reasoning-model call (GLM 5.3 behind deepseek-v4-pro)
+    # recorded 0 tokens. Later pydantic-ai 1.x releases pin the same bound.
+    "genai-prices>=0.0.62,<0.1",
     "pydantic-settings>=2.5.0,<3.0",
     "logfire",
     "httpx",
