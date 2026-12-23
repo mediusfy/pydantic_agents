@@ -356,7 +356,8 @@ fresh **Unreleased** section above it.
   1.10 -> 3.96 (DeepSeek V4 Pro peak list prices; the old values were V3 rates). New
   `COST_DEFAULT_CACHED_INPUT_PER_1M_USD` (0.044) and `COST_SUBAGENT_CACHED_INPUT_PER_1M_USD`; platform_metrics records
   `cached_input_tokens` (input served from the prefix cache) per run, prices it at the cached rate, and
-  `agent_usage_summary` shows it.
+  `agent_usage_summary` shows it. `cost_usd` is stored at write time, so rows written before this change keep the old
+  V3 prices and are not comparable with new rows in cost totals.
 - The MCP library's per-request INFO log ("Processing request of type ListToolsRequest") is silenced; LiteLLM's tool
   listing filled the pod log.
 - `delegate_to_orchestration_agent` applies the `AGENT_REQUEST_MAX_CHARS` mispaste guard that `run_<agent>` has.

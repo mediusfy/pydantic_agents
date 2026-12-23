@@ -113,3 +113,9 @@ async def test_record_call_stores_cached_input_tokens(pool):
     await platform_metrics.record_call("review", input_tokens=1_000, output_tokens=10, cached_input_tokens=900)
     (row,) = await platform_metrics.recent_calls()
     assert row["cached_input_tokens"] == 900
+
+
+async def test_record_call_clamps_cached_input_tokens_to_the_input(pool):
+    await platform_metrics.record_call("review", input_tokens=100, output_tokens=1, cached_input_tokens=500)
+    (row,) = await platform_metrics.recent_calls()
+    assert row["cached_input_tokens"] == 100
