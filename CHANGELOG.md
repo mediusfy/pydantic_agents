@@ -346,6 +346,21 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- The history cap now cuts old tool results to fixed sizes (2,000, then 500 characters) instead of "just enough to
+  fit". The just-enough cut changed on every request, rewriting an early message and defeating DeepSeek's prefix cache
+  (a cache hit costs about 1/30 of a miss) for the rest of every long run.
+- Delegated runs (`delegate_to_agent`, `run_subagent`) no longer count tokens twice. They share their caller's usage
+  object, which `result.usage()` returns whole, so each child's platform_metrics row repeated the caller's tokens and
+  the pipeline budget added the child's share on top of the caller's. A per-run wrapper around the agent's model now
+  counts the requests that run makes itself; each row and the pipeline budget take exactly that, so the totals hold
+  when delegated runs nest or run in parallel, when a child fails after some requests, and when a parent fails after
+  its child succeeded.
+- A run cancelled through an anyio cancel scope (an MCP client that disconnected or timed out) now writes its
+  platform_metrics row and telemetry line: both writes are shielded from cancellation.
+- Market, news and weather tools from the retired personal agents are no longer attached to SDLC agents (they were
+  registered under `search`, `web` and `planning`; they are now under `finance`, `pricing`, `news` and `travel`, so a
+  custom agent that wants them must list those categories). `read_file`, `list_dir`, `search_codebase` and `search_files` are
+  hidden from the model while the sandbox root is empty, as it is on the deployed server.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches. (#95).
 - **Hidden `AsyncOpenAI(max_retries=2)` 3x retry amplification, unguarded private sub-agents, and retired CrewAI /
   AutoGen / `composite` bridges (`BP-F4`, `BP-F10`, `BP-F12`, `F-FRM-01`, `F-FRM-02`).** `models/factory.py` now

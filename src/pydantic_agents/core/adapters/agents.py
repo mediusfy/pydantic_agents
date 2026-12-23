@@ -5,7 +5,12 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
+import anyio
 import logfire
+from pydantic_ai.messages import ModelResponse
+from pydantic_ai.models import Model, infer_model
+from pydantic_ai.models.wrapper import WrapperModel
+from pydantic_ai.usage import RunUsage
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from pydantic_agents.core import platform_metrics
@@ -21,7 +26,7 @@ from pydantic_agents.core.limits import (
     usage_limits,
 )
 from pydantic_agents.core.settings import settings
-from pydantic_agents.core.telemetry import telemetry
+from pydantic_agents.core.telemetry import RECORD_WRITE_TIMEOUT_SECONDS, telemetry
 
 logger = logging.getLogger(__name__)
 
@@ -82,12 +87,93 @@ def cap_prompt(agent_name: str, prompt: str) -> str:
     return f"{head}{notice}{tail}"
 
 
-async def _record_metric(agent_name: str, start: float, result: Any) -> None:
+class _CountingModel(WrapperModel):
+    """A per-run wrapper around the agent's model that adds up the usage of every request the run itself makes.
+
+    A delegated run is given its caller's usage object so both share one budget, and ``result.usage()`` then returns
+    that shared object: the caller's tokens, every sibling's and this run's. This wrapper sees only this run's
+    requests, so its totals stay right however delegated runs nest or overlap, and they are kept when the run fails
+    after some requests succeeded (a failed run has no result to read usage from).
+    """
+
+    def __init__(self, wrapped: Model):
+        super().__init__(wrapped)
+        self.spent = RunUsage()
+
+    async def request(self, messages: Any, model_settings: Any, model_request_parameters: Any) -> Any:
+        self.spent.requests += 1
+        response = await self.wrapped.request(messages, model_settings, model_request_parameters)
+        self.spent.input_tokens += response.usage.input_tokens or 0
+        self.spent.output_tokens += response.usage.output_tokens or 0
+        self.spent.cache_read_tokens += response.usage.cache_read_tokens or 0
+        return response
+
+
+def _counting_model(agent_model: Any) -> _CountingModel | None:
+    """A counter around the agent's model: a Model instance, or a model name resolved the way pydantic_ai would.
+
+    None for anything else (a test double, no model) or a name that cannot be resolved here; the run then reports
+    its own error, and usage falls back to the result.
+    """
+    if isinstance(agent_model, Model):
+        return _CountingModel(agent_model)
+    if isinstance(agent_model, str):
+        try:
+            return _CountingModel(infer_model(agent_model))
+        except Exception:
+            return None
+    return None
+
+
+def _usage_from_responses(result: Any) -> RunUsage | None:
+    """This run's own usage summed from its responses, for a run whose model the counter did not wrap.
+
+    That happens under ``Agent.override(model=...)`` (tests, evals), which takes precedence over the run's model.
+    """
+    try:
+        messages = result.new_messages()
+    except Exception:
+        return None
+    own = RunUsage()
+    for message in messages:
+        if isinstance(message, ModelResponse):
+            own.requests += 1
+            own.input_tokens += message.usage.input_tokens or 0
+            own.output_tokens += message.usage.output_tokens or 0
+            own.cache_read_tokens += message.usage.cache_read_tokens or 0
+    return own if own.requests else None
+
+
+def _own_usage(counter: _CountingModel | None, result: Any, shared_usage: Any) -> RunUsage | None:
+    """The tokens and requests of this run alone (never its delegated children's), or None when unknown."""
+    if counter is not None and counter.spent.requests:
+        return counter.spent
+    if result is None:
+        return None
+    if (own := _usage_from_responses(result)) is not None:
+        return own
+    if shared_usage is not None:
+        return None  # result.usage() is the shared object: it would repeat the caller's tokens
+    try:
+        total = result.usage()
+    except Exception:
+        return None
+    values = [getattr(total, f, None) for f in ("input_tokens", "output_tokens", "requests")]
+    if not any(isinstance(v, int) for v in values[:2]):
+        return None
+    in_tokens, out_tokens, requests = (v if isinstance(v, int) else 0 for v in values)
+    return RunUsage(input_tokens=in_tokens, output_tokens=out_tokens, requests=requests)
+
+
+async def _record_metric(
+    agent_name: str, start: float, result: Any, in_tokens: int | None, out_tokens: int | None
+) -> None:
     """One platform_metrics row per agent run (duration, tokens, verdict); best-effort and never raises.
 
-    ``result is None`` means the run failed or was cancelled.
+    ``result is None`` means the run failed or was cancelled. The write is shielded from cancellation: the MCP server
+    cancels a request through an anyio cancel scope when its client disconnects or times out, and inside that scope
+    every await is cancelled again, so the row for exactly those failed runs was never written.
     """
-    in_tokens, out_tokens = platform_metrics.token_counts(result) if result is not None else (None, None)
     total_tokens = (in_tokens or 0) + (out_tokens or 0)
     if total_tokens > settings.agent_token_alert_threshold:
         logger.warning(
@@ -98,7 +184,12 @@ async def _record_metric(agent_name: str, start: float, result: Any) -> None:
             out_tokens,
             settings.agent_token_alert_threshold,
         )
-    with contextlib.suppress(Exception):
+    # Bounded inside the shield: a hung database must not hold up the cancellation indefinitely.
+    with (
+        anyio.CancelScope(shield=True),
+        anyio.move_on_after(RECORD_WRITE_TIMEOUT_SECONDS) as scope,
+        contextlib.suppress(Exception),
+    ):
         await platform_metrics.record_call(
             agent_name,
             run_id=run_id_var.get() or None,
@@ -109,6 +200,8 @@ async def _record_metric(agent_name: str, start: float, result: Any) -> None:
             cost_usd=platform_metrics.estimate_cost_usd(agent_name, in_tokens, out_tokens),
             verdict=platform_metrics.verdict_of(result) if result is not None else None,
         )
+    if scope.cancelled_caught:
+        logger.warning("platform_metrics write for agent '%s' timed out; the row is lost", agent_name)
 
 
 class AgentProviderPort(ABC):
@@ -152,6 +245,7 @@ class PydanticAIAgentProvider(AgentProviderPort):
         check_pipeline_budget(pipe_usage)
         prompt = cap_prompt(agent_name, prompt)
         ensure_history_cap(agent)
+        counter = _counting_model(getattr(agent, "model", None))
 
         @retry(
             stop=stop_after_attempt(settings.agent_transport_attempts),
@@ -170,6 +264,8 @@ class PydanticAIAgentProvider(AgentProviderPort):
                 kwargs["deps"] = deps
             if usage is not None:
                 kwargs["usage"] = usage
+            if counter is not None:
+                kwargs["model"] = counter
             return await asyncio.wait_for(agent.run(prompt, **kwargs), timeout=timeout_seconds)
 
         async def _traced():
@@ -184,8 +280,13 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     result = await telemetry.track(agent_name, _run_with_retry)
                     return result
                 finally:
-                    record_pipeline_usage(pipe_usage, result, shared_usage=usage)
-                    await _record_metric(agent_name, start, result)
+                    own = _own_usage(counter, result, usage)
+                    # Each run adds only its own requests, so the pipeline total is right when a delegated child
+                    # succeeds and its parent then fails, and when parallel children share one usage object.
+                    record_pipeline_usage(pipe_usage, own)
+                    in_tokens = own.input_tokens if own is not None else None
+                    out_tokens = own.output_tokens if own is not None else None
+                    await _record_metric(agent_name, start, result, in_tokens, out_tokens)
 
         if permit_held.get():
             # Delegated call: the parent's permit already covers it. The flag is inherited by tasks created while

@@ -85,6 +85,7 @@ register_tool(
     search_codebase,
     "Search the codebase for a text pattern using ripgrep",
     ["search", "security", "code_review"],
+    requires_workspace=True,
 )
 register_tool(
     "search_pattern_in_content",
@@ -92,4 +93,10 @@ register_tool(
     "Search a string for regex pattern, returns line matches",
     ["search", "security"],
 )
-register_tool("search_files", search_files, "Search the filesystem using a glob pattern", ["search", "code_review"])
+register_tool(
+    "search_files",
+    search_files,
+    "Search the filesystem using a glob pattern",
+    ["search", "code_review"],
+    requires_workspace=True,
+)

@@ -49,6 +49,7 @@ register_tool(
     read_file,
     "Read the contents of a file from the repository. Useful for understanding existing codebase or finding reusable utilities.",
     ["fs_read"],
+    requires_workspace=True,
 )
 
 register_tool(
@@ -56,6 +57,7 @@ register_tool(
     list_dir,
     "List all files in the given directory. Useful for exploring the repository layout.",
     ["fs_read"],
+    requires_workspace=True,
 )
 
 register_tool(

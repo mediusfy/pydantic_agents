@@ -95,23 +95,18 @@ def usage_limits(agent_name: str | None = None, *, pipeline_usage: RunUsage | No
     return UsageLimits(request_limit=request_limit, total_tokens_limit=token_limit)
 
 
-def record_pipeline_usage(pipeline_usage: RunUsage | None, result: Any, *, shared_usage: Any = None) -> None:
-    """Fold a completed agent call's usage into ``pipeline_usage`` (no-op when ``shared_usage`` already updated it)."""
-    if pipeline_usage is None or result is None or shared_usage is pipeline_usage:
+def record_pipeline_usage(pipeline_usage: RunUsage | None, own: RunUsage | None) -> None:
+    """Fold one agent run's own usage (its requests only, never its delegated children's) into ``pipeline_usage``.
+
+    Every run, delegated or not, successful or failed, adds exactly its own requests, so each token is counted once.
+    Adding a delegated run's ``result.usage()`` counted the caller's tokens again (it is the caller's shared usage
+    object), and adding only top-level results lost the work of a child whose parent then failed.
+    """
+    if pipeline_usage is None or own is None:
         return
-    try:
-        call_usage = result.usage()
-    except Exception:
-        return
-    in_tok = getattr(call_usage, "input_tokens", 0)
-    out_tok = getattr(call_usage, "output_tokens", 0)
-    reqs = getattr(call_usage, "requests", 0)
-    if isinstance(in_tok, int) and in_tok > 0:
-        pipeline_usage.input_tokens += in_tok
-    if isinstance(out_tok, int) and out_tok > 0:
-        pipeline_usage.output_tokens += out_tok
-    if isinstance(reqs, int) and reqs > 0:
-        pipeline_usage.requests += reqs
+    pipeline_usage.input_tokens += max(0, own.input_tokens)
+    pipeline_usage.output_tokens += max(0, own.output_tokens)
+    pipeline_usage.requests += max(0, own.requests)
 
 
 _LIMIT_RE = re.compile(r"current limit:\s*(\d+).*?remaining:\s*(\d+)", re.IGNORECASE | re.DOTALL)
