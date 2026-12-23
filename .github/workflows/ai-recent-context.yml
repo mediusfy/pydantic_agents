@@ -75,6 +75,8 @@ jobs:
           for attempt in 1 2 3; do
             rm -rf "$work"
             git worktree prune
+            # Drop the local branch left by a rejected attempt (prune has just
+            # released it) so it can be rebuilt from origin or as an orphan.
             git branch -q -D "$CONTEXT_BRANCH" 2>/dev/null || true
             # ls-remote exits 2 only when the branch is missing; any other
             # failure stops the job instead of re-seeding an existing branch.
