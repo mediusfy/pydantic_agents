@@ -75,9 +75,17 @@ jobs:
           for attempt in 1 2 3; do
             rm -rf "$work"
             git worktree prune
-            if git fetch -q origin "+refs/heads/$CONTEXT_BRANCH:refs/remotes/origin/$CONTEXT_BRANCH" 2>/dev/null; then
+            git branch -q -D "$CONTEXT_BRANCH" 2>/dev/null || true
+            # ls-remote exits 2 only when the branch is missing; any other
+            # failure stops the job instead of re-seeding an existing branch.
+            status=0
+            git ls-remote --exit-code --heads origin "$CONTEXT_BRANCH" >/dev/null || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "updating existing $CONTEXT_BRANCH"
+              git fetch -q origin "+refs/heads/$CONTEXT_BRANCH:refs/remotes/origin/$CONTEXT_BRANCH"
               git worktree add -q -B "$CONTEXT_BRANCH" "$work" "origin/$CONTEXT_BRANCH"
-            else
+            elif [ "$status" -eq 2 ]; then
+              echo "$CONTEXT_BRANCH does not exist yet; creating it"
               # First run: an orphan branch seeded with the newest entries main
               # still has in its history.
               git worktree add -q --detach "$work"
@@ -91,6 +99,9 @@ jobs:
                   break
                 fi
               done
+            else
+              echo "::error::git ls-remote failed (exit $status)"
+              exit 1
             fi
 
             recorded=()

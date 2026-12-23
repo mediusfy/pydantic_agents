@@ -39,7 +39,8 @@ smoke: ## Import the MCP server and count its tools (mirrors CI smoke job)
 	uv run python -c "import asyncio; from pydantic_agents.mcp_server import mcp; print(len(asyncio.run(mcp.list_tools())), 'tools')"
 
 recent-context: ## Print .ai/recent_context.md from the ai-recent-context branch (notes from merged PRs)
-	@git fetch -q origin ai-recent-context && git show FETCH_HEAD:.ai/recent_context.md
+	@git fetch -q origin ai-recent-context 2>/dev/null && git show FETCH_HEAD:.ai/recent_context.md \
+		|| { echo "make recent-context: could not fetch the ai-recent-context branch (needs network access to origin)." >&2; exit 1; }
 
 smoke-deploy: ## After a deploy: call run_review, run_security and run_crypto_oracle through the MCP endpoint (costs tokens; needs MCP_URL/MCP_KEY or LITELLM_BASE_URL/LITELLM_VIRTUAL_KEY)
 	uv run python scripts/post_deploy_smoke.py
