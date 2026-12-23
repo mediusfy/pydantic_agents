@@ -60,12 +60,7 @@ fresh **Unreleased** section above it.
   that the context layer's missing trust boundary, the absent token budget and the run-state integrity gaps have
   three different root causes, and that only the third is storage-shaped — so Turso must not be pointed at
   pgvector. Tickets AP-102 through AP-110. Of those, AP-110 is implemented in full by this change, and AP-102 and
-  AP-105 in part — see the `### Fixed
-- `platform_metrics` stored 0 input, output and cached tokens (and $0 cost) for every run on a reasoning model since late
-  November: pydantic-ai 1.61 drops a response's whole usage when genai-prices returns a field it does not know, and
-  genai-prices 0.1.x returns `output_reasoning_tokens` for GLM 5.3 behind `deepseek-v4-pro`. `genai-prices` is now
-  pinned `>=0.0.62,<0.1`, the bound later pydantic-ai 1.x releases use; LiteLLM's spend logs had the real counts all along.
- entries below for exactly what remains open on each.
+  AP-105 in part — see the `### Fixed` entries below for exactly what remains open on each.
 - `agent_usage_summary(days=7, agent="")` MCP tool and `platform_metrics.usage_summary`: a read-only per-agent summary
   (runs, success rate, p50/p95 duration, input/output tokens, verdict passed/failed, last failure time) so an
   operator or agent can answer "how often do agents succeed, how long, at what cost" without psql. Decisions: the
@@ -351,6 +346,10 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `platform_metrics` stored 0 input, output and cached tokens (and $0 cost) for every run on a reasoning model since late
+  November: pydantic-ai 1.61 drops a response's whole usage when genai-prices returns a field it does not know, and
+  genai-prices 0.1.x returns `output_reasoning_tokens` for GLM 5.3 behind `deepseek-v4-pro`. `genai-prices` is now
+  pinned `>=0.0.62,<0.1`, the bound later pydantic-ai 1.x releases use; LiteLLM's spend logs had the real counts all along.
 - The "AI recent context" workflow failed on every merge since 2026-12-01 because `main`'s branch protection rejects its bot push (required status checks). It now writes `.ai/recent_context.md` to an unprotected `ai-recent-context` branch, read with `make recent-context`, and reconciles the last 10 commits of `main` on each run (or more via `workflow_dispatch`), so the missed PRs are recorded and a failed run is caught up by a later run within 10 merges (beyond that, dispatch with a larger `commits`); entries are kept in merge order, so a backfilled older PR goes below newer ones. The file on `main` now only points there.
 - The history cap also cuts long string arguments of old tool calls to 1,000 characters (fixed size, JSON kept valid).
   Tools such as `scan_for_secrets(content)` made the model write a whole artifact out as an argument, and that copy was
