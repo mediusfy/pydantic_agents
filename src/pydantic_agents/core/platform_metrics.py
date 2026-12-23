@@ -146,7 +146,7 @@ async def record_call(
         return
     effective_run_id = run_id if run_id is not None else (run_id_var.get() or None)
     if cached_input_tokens is not None:
-        # Stored as priced: never negative, never more than the input it is part of.
+        # Stored as priced: never negative, and never more than input_tokens when that is known.
         cached_input_tokens = max(0, cached_input_tokens)
         if input_tokens is not None:
             cached_input_tokens = min(cached_input_tokens, input_tokens)

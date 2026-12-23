@@ -119,3 +119,30 @@ async def test_record_call_clamps_cached_input_tokens_to_the_input(pool):
     await platform_metrics.record_call("review", input_tokens=100, output_tokens=1, cached_input_tokens=500)
     (row,) = await platform_metrics.recent_calls()
     assert row["cached_input_tokens"] == 100
+
+
+@pytest.mark.parametrize(
+    ("cached", "expected"),
+    [(700, "(cached in=700)"), (0, "(cached in=0)"), (None, None)],
+)
+def test_format_usage_shows_cached_input_only_when_known(cached, expected):
+    row = {
+        "agent": "review",
+        "runs": 1,
+        "successes": 1,
+        "p50_seconds": 1.0,
+        "p95_seconds": 1.0,
+        "runs_with_tokens": 1,
+        "input_tokens": 1_000,
+        "output_tokens": 10,
+        "cached_input_tokens": cached,
+        "cost_usd": None,
+        "verdict_passed": 0,
+        "verdict_failed": 0,
+        "last_failure": None,
+    }
+    text = platform_metrics.format_usage([row], 7)
+    if expected is None:
+        assert "cached in=" not in text
+    else:
+        assert expected in text

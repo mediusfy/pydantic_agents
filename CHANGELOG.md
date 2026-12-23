@@ -351,7 +351,7 @@ fresh **Unreleased** section above it.
   resent on every later request: only tool results were ever shrunk.
 - Tool results sized for the request budget: shared `read_file` returns 48,000 characters per call with an `offset`
   parameter for the next page (was 256 KB, about 64k tokens); `fetch_url` returns at most 40,000 characters (was
-  500,000, about 125k tokens); `list_dir`, `search_codebase` and `search_files` list at most 200 entries.
+  500,000, about 125k tokens); `list_dir`, `search_codebase` and `search_files` list at most 200 entries (`list_dir` takes an `offset` for the next page, so a large directory stays fully listable).
 - **Changed default cost rates:** `COST_DEFAULT_INPUT_PER_1M_USD` 0.27 -> 1.32 and `COST_DEFAULT_OUTPUT_PER_1M_USD`
   1.10 -> 3.96 (DeepSeek V4 Pro peak list prices; the old values were V3 rates). New
   `COST_DEFAULT_CACHED_INPUT_PER_1M_USD` (0.044) and `COST_SUBAGENT_CACHED_INPUT_PER_1M_USD`; platform_metrics records

@@ -166,4 +166,26 @@ def test_listings_are_capped(tmp_path, monkeypatch):
     lines = fs_tools.list_dir(".").splitlines()
     assert len(lines) == fs_tools.MAX_LISTED_ENTRIES + 1
     assert lines[-1].startswith("... (5 more not shown")
+    assert f"offset={fs_tools.MAX_LISTED_ENTRIES}" in lines[-1]
     assert len(search_files(MagicMock(), "*.go")) == fs_tools.MAX_LISTED_ENTRIES + 1
+
+
+def test_list_dir_pages_reach_every_entry(tmp_path, monkeypatch):
+    from pydantic_agents.core.tools import fs_tools
+
+    monkeypatch.setenv("ORCHESTRATION_CODEBASE_ROOT", str(tmp_path))
+    names = [f"f{i:04d}" for i in range(2 * fs_tools.MAX_LISTED_ENTRIES + 3)]
+    for n in names:
+        (tmp_path / n).write_text("")
+    seen: list[str] = []
+    offset = 0
+    for _ in range(5):
+        lines = fs_tools.list_dir(".", offset=offset).splitlines()
+        if lines and lines[-1].startswith("... ("):
+            seen += lines[:-1]
+            offset = int(lines[-1].split("offset=")[1].split()[0])
+        else:
+            seen += lines
+            break
+    assert seen == names
+    assert fs_tools.list_dir(".", offset=len(names)) == ""  # past the end: empty, no notice
