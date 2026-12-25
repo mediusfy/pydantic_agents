@@ -176,3 +176,14 @@ async def test_ux_issues_reach_the_frontend_guidelines():
     result, _ = await _run_advisory(ux)
     assert "Show progress" in result.advisory_results["ux"]
     assert "[UX issue] Checkout hides the total" in result.advisory_results["ux"]
+
+
+def test_ux_returns_its_own_schema_with_no_verdict():
+    from pydantic_agents.agents.ux import ux_agent
+    from pydantic_agents.core.models.core import UXAdvice
+    from pydantic_agents.core.platform_metrics import verdict_of
+
+    assert ux_agent.output_type is UXAdvice
+    assert set(UXAdvice.model_fields) == {"recommendations", "bottlenecks_identified"}
+    # AgentAdvice's never-set approved_to_proceed recorded every UX run as "failed".
+    assert verdict_of(UXAdvice(recommendations=["x"])) is None
