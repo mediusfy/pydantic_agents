@@ -25,6 +25,7 @@ from pydantic_agents.core.limits import (
     run_model_settings,
     usage_limits,
 )
+from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.telemetry import RECORD_WRITE_TIMEOUT_SECONDS, telemetry
 
@@ -297,15 +298,36 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     cached_tokens = own.cache_read_tokens if own is not None else None
                     await _record_metric(agent_name, start, result, in_tokens, out_tokens, cached_tokens)
 
+        # Delegation fan-out from this run is bounded by a per-run child semaphore (a2a_tools.delegate_to_agent).
+        # registry.run sets one, but the pipeline stages call this provider directly, so their runs had none and
+        # could start any number of parallel children, which skip the LLM semaphore because the permit is held.
+        run_ctx = current_run_context.get() or {}
+        ctx_token = None
+        if not isinstance(run_ctx.get("child_semaphore"), asyncio.Semaphore):
+            ctx_token = current_run_context.set(
+                {
+                    **run_ctx,
+                    "agent_name": run_ctx.get("agent_name") or agent_name,
+                    "child_semaphore": asyncio.Semaphore(max(1, settings.max_concurrent_child_delegations)),
+                }
+            )
+        try:
+            return await self._run_with_permit(semaphore, _traced)
+        finally:
+            if ctx_token is not None:
+                current_run_context.reset(ctx_token)
+
+    @staticmethod
+    async def _run_with_permit(semaphore: asyncio.Semaphore, traced: Any) -> Any:
         if permit_held.get():
             # Delegated call: the parent's permit already covers it. The flag is inherited by tasks created while
             # the permit is held (contextvars are copied into new tasks), so a fire-and-forget task spawned from
             # inside an agent run would bypass the limiter too: do not spawn unrelated background work from tools.
-            return await _traced()
+            return await traced()
 
         async with semaphore:
             token = permit_held.set(True)
             try:
-                return await _traced()
+                return await traced()
             finally:
                 permit_held.reset(token)

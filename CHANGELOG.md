@@ -370,6 +370,9 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Agent runs started by the pipeline stages (which call `PydanticAIAgentProvider.run_agent` directly, not
+  `registry.run`) had no per-run child semaphore, so their delegation fan-out was unbounded: the children run under the
+  parent's LLM permit. The provider now sets one (`MAX_CONCURRENT_CHILD_DELEGATIONS`) when the run has none.
 - Shared tools without a docstring (`scan_for_secrets`, the `validate_*` tools, `parse_go_ast`, the package-version
   checks) reached the model with an empty description; `apply_tools` now passes the registered description.
 - The pipeline's advisory stage judged the CTO against a hard-coded org context and the implementation stage built
