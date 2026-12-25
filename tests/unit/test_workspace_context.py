@@ -169,3 +169,37 @@ def test_unreadable_files_are_logged_and_skipped(tmp_path, caplog):
     messages = [r.getMessage() for r in caplog.records]
     assert any(m.startswith("Failed to read AGENTS.md:") for m in messages)
     assert any(m.startswith("Failed to read ADR 0001-bad.md:") for m in messages)
+
+
+def test_guidelines_over_the_budget_are_cut_with_a_marker(tmp_path, monkeypatch):
+    from pydantic_agents.core.settings import settings
+
+    (tmp_path / "AGENTS.md").write_text("a" * 50)
+    (tmp_path / "CODING_STANDARDS.md").write_text("b" * 50)
+    adrs = tmp_path / "adrs"
+    adrs.mkdir()
+    (adrs / "0001.md").write_text("c" * 50)
+    monkeypatch.setattr(settings, "workspace_guidelines_max_chars", 100)
+
+    context = _ctx(tmp_path).get_markdown_context()
+    body = context.removeprefix("LOCAL REPOSITORY GUIDELINES:\n")
+
+    assert body.startswith("### AGENTS.md\n" + "a" * 50)
+    assert "b" * 10 in body and "b" * 50 not in body
+    assert body.endswith(
+        "[Guidelines truncated at 100 characters; also not shown: Architectural Decision Records (ADRs)]"
+    )
+    assert "c" * 10 not in body
+
+
+def test_guidelines_within_the_budget_are_unchanged(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("rules")
+    ctx = _ctx(tmp_path)
+    assert ctx.get_markdown_context(max_chars=1000) == ctx.get_markdown_context(max_chars=0)
+    assert "truncated" not in ctx.get_markdown_context(max_chars=1000)
+
+
+def test_the_last_block_alone_overflowing_gets_a_marker_without_a_list(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("x" * 500)
+    body = _ctx(tmp_path).get_markdown_context(max_chars=60)
+    assert body.endswith("[Guidelines truncated at 60 characters]")

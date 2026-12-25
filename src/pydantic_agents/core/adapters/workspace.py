@@ -111,10 +111,15 @@ class WorkspaceContext:
             return None
         return "### Architectural Decision Records (ADRs)\n" + "\n\n".join(contents)
 
-    def get_markdown_context(self) -> str:
+    def get_markdown_context(self, max_chars: int | None = None) -> str:
         """
         Reads local markdown files (AGENTS.md, CODING_STANDARDS.md, and adrs/*.md)
         to dynamically hydrate the agent prompts with repository-specific rules.
+
+        The result goes into the BA, advisory and implementation prompts, so it is bounded by
+        ``settings.workspace_guidelines_max_chars`` (``max_chars`` overrides it; 0 means no bound). Blocks are kept in
+        order (AGENTS.md, CODING_STANDARDS.md, then the ADRs); the block that crosses the budget is cut with a marker,
+        and the files left out after it are named, so the model knows the guidelines are incomplete.
         """
         context_blocks = self._standard_file_blocks()
         adr_block = self._adr_block()
@@ -124,7 +129,36 @@ class WorkspaceContext:
         if not context_blocks:
             return ""
 
-        return "LOCAL REPOSITORY GUIDELINES:\n" + "\n\n".join(context_blocks)
+        from pydantic_agents.core.settings import settings
+
+        budget = settings.workspace_guidelines_max_chars if max_chars is None else max_chars
+        return "LOCAL REPOSITORY GUIDELINES:\n" + _within_budget(context_blocks, budget)
+
+
+def _within_budget(blocks: list[str], budget: int) -> str:
+    """Join ``blocks`` with blank lines, cutting at ``budget`` characters with a visible marker."""
+    joined = "\n\n".join(blocks)
+    if budget <= 0 or len(joined) <= budget:
+        return joined
+    kept: list[str] = []
+    for index, block in enumerate(blocks):
+        room = budget - len("\n\n".join(kept)) - (2 if kept else 0)
+        if len(block) <= room:
+            kept.append(block)
+            continue
+        if room > 0:
+            kept.append(block[:room].rstrip())
+        left_out = [_block_title(b) for b in blocks[index + 1 :]]
+        marker = f"[Guidelines truncated at {budget} characters"
+        marker += f"; also not shown: {', '.join(left_out)}]" if left_out else "]"
+        kept.append(marker)
+        break
+    return "\n\n".join(kept)
+
+
+def _block_title(block: str) -> str:
+    """The first line of a guideline block without its markdown heading marks, e.g. ``CODING_STANDARDS.md``."""
+    return block.split("\n", 1)[0].lstrip("# ").strip()
 
 
 class ArtifactStorageAdapter:
