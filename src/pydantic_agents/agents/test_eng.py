@@ -3,6 +3,7 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic_ai import Agent, RunContext
 
+from pydantic_agents.core.drafts import expand_drafts, save_draft
 from pydantic_agents.core.exceptions import PathTraversalError
 from pydantic_agents.core.models.core import Artifact
 from pydantic_agents.core.models.factory import create_model
@@ -58,7 +59,8 @@ async def generate_test_suite(ctx: RunContext[Any], user_story_gherkin: str) -> 
         f"Write a playwright test for {user_story_gherkin}.",
         usage=ctx.usage,
     )
-    return result.output.code
+    code = result.output.code
+    return code + save_draft(ctx, code)
 
 
 # ── Go Table-Driven Test Agent (new for existing code) ──────────────────
@@ -130,4 +132,8 @@ async def generate_go_table_driven_tests(ctx: RunContext[Any], source_file: str,
         f"Source of {source_file}:\n```go\n{source}\n```",
         usage=ctx.usage,
     )
-    return f"{result.output.filepath}\n```go\n{result.output.code}\n```"
+    code = result.output.code
+    return f"{result.output.filepath}\n```go\n{code}\n```" + save_draft(ctx, code)
+
+
+test_eng_agent.output_validator(expand_drafts)

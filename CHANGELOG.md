@@ -198,6 +198,11 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- `frontend` and `test_eng` no longer pay twice for code their private writer agents generate. `create_component`,
+  `generate_test_suite` and `generate_go_table_driven_tests` store the code as a draft for the run and tell the model
+  it may set a file's content to `@draft:<id>`; an output validator (`core/drafts.py`) swaps the reference for the
+  stored code before the Artifact leaves the agent, and an unknown id makes the model retry with the full content.
+  The caller used to re-emit every generated file verbatim as output tokens.
 - Search queries are embedded once: `vector_db` keeps the last 128 query embeddings, keyed by a SHA-256 of provider,
   model and text (no request text is held). The advisory stage embedded the same stories twice (CTO and UX retrieval),
   and with `EMBEDDING_PROVIDER=litellm` each was a gateway round trip.
