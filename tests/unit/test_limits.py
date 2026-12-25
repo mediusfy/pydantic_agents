@@ -188,8 +188,12 @@ async def test_a_direct_provider_run_gets_a_child_delegation_semaphore(monkeypat
     agent.run = run
     await PydanticAIAgentProvider().run_agent(asyncio.Semaphore(1), "backend", agent, "hi")
 
-    assert isinstance(seen["sem"], asyncio.Semaphore)
-    assert seen["sem"]._value == 2
+    sem = seen["sem"]
+    assert isinstance(sem, asyncio.Semaphore)
+    # Sized by the setting: two permits are free, a third acquire would block.
+    await sem.acquire()
+    await sem.acquire()
+    assert sem.locked()
     assert seen["agent"] == "backend"
     assert "child_semaphore" not in current_run_context.get()
 
@@ -212,3 +216,17 @@ async def test_a_run_that_already_has_a_child_semaphore_keeps_it():
     finally:
         current_run_context.reset(token)
     assert seen["sem"] is parent
+
+
+async def test_the_child_semaphore_is_removed_when_the_run_raises():
+    from pydantic_agents.core.session_recorder import current_run_context
+
+    async def run(*_a, **_k):
+        assert "child_semaphore" in current_run_context.get()
+        raise RuntimeError("model failed")
+
+    agent = MagicMock()
+    agent.run = run
+    with pytest.raises(RuntimeError):
+        await PydanticAIAgentProvider().run_agent(asyncio.Semaphore(1), "backend", agent, "hi")
+    assert "child_semaphore" not in (current_run_context.get() or {})

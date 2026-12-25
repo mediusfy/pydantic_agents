@@ -3,6 +3,7 @@ import contextlib
 import logging
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import anyio
@@ -298,6 +299,7 @@ class PydanticAIAgentProvider(AgentProviderPort):
                     cached_tokens = own.cache_read_tokens if own is not None else None
                     await _record_metric(agent_name, start, result, in_tokens, out_tokens, cached_tokens)
 
+        # max(1, ...) matches registry.run: a configured 0 would deadlock every delegation.
         # Delegation fan-out from this run is bounded by a per-run child semaphore (a2a_tools.delegate_to_agent).
         # registry.run sets one, but the pipeline stages call this provider directly, so their runs had none and
         # could start any number of parallel children, which skip the LLM semaphore because the permit is held.
@@ -318,7 +320,7 @@ class PydanticAIAgentProvider(AgentProviderPort):
                 current_run_context.reset(ctx_token)
 
     @staticmethod
-    async def _run_with_permit(semaphore: asyncio.Semaphore, traced: Any) -> Any:
+    async def _run_with_permit(semaphore: asyncio.Semaphore, traced: Callable[[], Awaitable[Any]]) -> Any:
         if permit_held.get():
             # Delegated call: the parent's permit already covers it. The flag is inherited by tasks created while
             # the permit is held (contextvars are copied into new tasks), so a fire-and-forget task spawned from
