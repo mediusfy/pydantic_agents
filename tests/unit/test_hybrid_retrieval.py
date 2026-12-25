@@ -483,3 +483,57 @@ async def test_search_domains_does_not_embed_when_the_database_is_unreachable(mo
     embed.assert_not_awaited()  # loading the local model with nowhere to search is what hung CI
     assert all(isinstance(item, ConnectionRefusedError) for item in out)
     assert len(out) == 2
+
+
+# ── relevance floor ────────────────────────────────────────────────────────
+
+
+async def test_the_relevance_floor_bounds_both_candidate_queries(monkeypatch, no_table):
+    monkeypatch.setattr(settings, "retrieval_hybrid", True)
+    monkeypatch.setattr(settings, "rerank_model", "")
+    pool = _Pool(fetch_results=[_rows("v1"), _rows("t1")])
+    monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.1, 0.2]]))
+
+    await vdb.vector_db._search("adrs", "the query", 3, "proj", max_distance=0.7)
+
+    (vec_sql, vec_args), (txt_sql, txt_args) = _fetches(pool)
+    assert "metadata->>'project' = $3" in vec_sql
+    assert "(embedding <=> $1::vector) <= $4" in vec_sql
+    assert vec_args == ("[0.1,0.2]", 20, "proj", 0.7)
+    assert "metadata->>'project' = $3" in txt_sql
+    assert "(embedding <=> $4::vector) <= $5" in txt_sql
+    assert txt_args == ("the | query", 20, "proj", "[0.1,0.2]", 0.7)
+
+
+async def test_the_relevance_floor_applies_without_hybrid_too(monkeypatch, no_table):
+    monkeypatch.setattr(settings, "retrieval_hybrid", False)
+    pool = _Pool(fetch_results=[_rows("a")])
+    monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.5]]))
+
+    await vdb.vector_db._search("adrs", "q", 2, max_distance=0.5)
+
+    [(vec_sql, vec_args)] = _fetches(pool)
+    assert "WHERE (embedding <=> $1::vector) <= $3" in vec_sql
+    assert vec_args == ("[0.5]", 2, 0.5)
+
+
+def test_the_relevance_floor_is_on_by_default_for_agent_context():
+    assert settings.retrieval_max_distance > 0
+
+
+async def test_retrieve_context_passes_the_floor_and_plain_searches_do_not(monkeypatch):
+    """The memory bridge enumerates activity_logs with an empty query; a floor there would hide entries."""
+    import inspect
+
+    from pydantic_agents.core import context_engine
+
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0.6)
+    search_domains = AsyncMock(return_value=[["snippet"]])
+    monkeypatch.setattr(context_engine.vector_db, "async_search_domains", search_domains)
+
+    await context_engine.retrieve_context("docs", "q")
+
+    assert search_domains.await_args.kwargs["max_distance"] == 0.6
+    assert inspect.signature(vdb.vector_db._search).parameters["max_distance"].default == 0

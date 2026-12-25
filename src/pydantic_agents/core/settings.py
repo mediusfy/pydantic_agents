@@ -195,6 +195,12 @@ class Settings(BaseSettings):
     rerank_model: str = ""
     # Fuse pgvector cosine search with Postgres full-text search (reciprocal rank fusion); False keeps vector-only.
     retrieval_hybrid: bool = True
+    # Relevance floor: a snippet whose cosine distance to the query is above this is never retrieved, by the vector
+    # or the text search. Without it every agent run got the top snippets however unrelated (the text search ORs the
+    # query's words, so nearly anything matches). 0.85 is a cosine similarity of 0.15, which only drops clearly
+    # unrelated text for all-MiniLM-L6-v2; re-tune it with scripts/retrieval_distances.py when the embedding model
+    # changes. 0 or less disables the floor.
+    retrieval_max_distance: float = 0.85
 
     go_version: str = "1.26"
     # One convention for the Go service entry point, shared by the backend prompt, the implementation stage and

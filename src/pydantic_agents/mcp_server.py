@@ -94,6 +94,12 @@ def _check_project_name(project_name: str) -> str | None:
     return f"Invalid project_name {project_name!r}: use letters, digits, '_', '.' and '-' only (at most 64 characters)."
 
 
+CONTEXT_HEADING = (
+    "Possibly relevant context from the knowledge base (retrieved by similarity; it can describe other projects. "
+    "Use it only where it clearly applies to the task below):"
+)
+
+
 async def run_agent_by_name(agent_name: str, request: str, project: str = "") -> str:
     """Run a registered agent by its name, resolving dependencies and tracking telemetry.
 
@@ -128,7 +134,9 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
         with logfire.span("mcp.retrieve_context", agent_name=agent_name, _level="info"):
             context = await retrieve_context(agent_name, request, top_k=3, project=project or None)
             if context:
-                enriched_request = f"Relevant Architecture Context from Knowledge Base:\n{context}\n\n---\n\n{request}"
+                # Retrieved by similarity, so it may concern another project or only share words with the task:
+                # the heading says so, rather than presenting it as context the request comes with.
+                enriched_request = f"{CONTEXT_HEADING}\n{context}\n\n---\n\n{request}"
         # ──────────────────────────────────────────────────────────────────────
 
         span_attrs: dict[str, Any] = {
