@@ -105,3 +105,12 @@ def test_render_prompt_fails_loudly_on_a_missing_or_leftover_placeholder():
 def test_high_band_always_sits_between_critical_and_pass():
     # Guards the "moving SECURITY_PASS_SCORE leaves a gap" worry: the high band is (critical, pass).
     assert SECURITY_CRITICAL_MAX_SCORE + 1 <= SECURITY_HIGH_MAX_SCORE == SECURITY_PASS_SCORE - 1
+
+
+def test_security_prompt_scopes_the_audit_to_the_artifact_and_gates_go_checks():
+    from pydantic_agents.agents.security import security_prompt
+
+    assert "## Scope" in security_prompt
+    assert "Go only:" in security_prompt
+    assert "Exploit scenario:" in security_prompt
+    assert "Terraform:" in security_prompt

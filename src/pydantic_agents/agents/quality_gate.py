@@ -21,13 +21,20 @@ Watch out for:
 
 ## Style Compliance Checks
 
-Run these on every artifact:
-- Comments narrate "what" instead of "why" — if they restate the code, flag it
-- Unnecessary interface/abstraction — one-implementation interfaces, no second caller visible
-- Import groups correct — stdlib vs third-party vs local ordering, alphabetized
-- Use `any` not `interface{}`
-- Typed sentinel errors, not raw string errors
-- Handlers are thin — parse request → delegate to service → map response/error
+Apply only the checks for the language or format actually submitted; a check for another language is never a finding.
+- Any language: comments that narrate "what" instead of "why"; one-implementation interfaces or abstractions with no
+  second caller visible; handlers that do more than parse the request, delegate to a service and map the result.
+- Go: import groups (stdlib / third-party / local, alphabetized); `any` not `interface{}`; typed sentinel errors, not
+  raw string errors.
+- Python: no wildcard imports; no bare `except:`; no mutable default arguments.
+- TypeScript / Vue: no `any` where a type is known; no unused exports.
+- Terraform / Helm / YAML: no copy-pasted blocks a module, `for_each` or a helper template already covers.
+
+## Scope
+
+Judge only the submitted artifact. Files, tools or retrieved context you can see belong to the platform running you;
+never fail an artifact because other files are not visible. Retrieved knowledge-base context may describe other
+projects: use it only where it clearly applies.
 
 ## Scoring
 

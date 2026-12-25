@@ -272,3 +272,11 @@ async def test_real_cto_gate_marker_file_override(blocked_state, tmp_path, monke
     monkeypatch.setattr("pydantic_agents.core.settings.settings.output_dir", tmp_path)
     cto_gate._approval_file_path("p").write_text("true")
     assert await cto_gate.apply(blocked_state, project="p") is True
+
+
+def test_quality_gate_style_checks_apply_per_language():
+    from pydantic_agents.agents.quality_gate import quality_gate_prompt
+
+    assert "Run these on every artifact" not in quality_gate_prompt
+    assert "- Go: import groups" in quality_gate_prompt
+    assert "## Scope" in quality_gate_prompt
