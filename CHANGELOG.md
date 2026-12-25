@@ -198,6 +198,9 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- Search queries are embedded once: `vector_db` keeps the last 128 query embeddings, keyed by a SHA-256 of provider,
+  model and text (no request text is held). The advisory stage embedded the same stories twice (CTO and UX retrieval),
+  and with `EMBEDDING_PROVIDER=litellm` each was a gateway round trip.
 - The `security` prompt gets the `review` agent's scope rules (judge only the submitted artifact; never fail it for
   files that are not visible; retrieved context may describe other projects), per-kind checks for Terraform,
   Helm/Kubernetes and CI configuration, Go-only checks marked as such, and an `Exploit scenario:` requirement for every

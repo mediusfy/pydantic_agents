@@ -537,3 +537,39 @@ async def test_retrieve_context_passes_the_floor_and_plain_searches_do_not(monke
 
     assert search_domains.await_args.kwargs["max_distance"] == 0.6
     assert inspect.signature(vdb.vector_db._search).parameters["max_distance"].default == 0
+
+
+async def test_a_repeated_query_is_embedded_once(monkeypatch):
+    """The advisory stage retrieves for the CTO and the UX agent with the same story text."""
+    embed = AsyncMock(return_value=[[0.1, 0.2]])
+    monkeypatch.setattr(vdb, "_embed_texts", embed)
+
+    assert await vdb._embed_query("stories") == [0.1, 0.2]
+    assert await vdb._embed_query("stories") == [0.1, 0.2]
+    assert embed.await_count == 1
+
+    monkeypatch.setattr(vdb.settings, "embedding_model", "another-model")
+    await vdb._embed_query("stories")
+    assert embed.await_count == 2, "a different embedding model must not reuse the old vector"
+    assert all("stories" not in key for key in vdb._query_embeddings), "keys are hashes, never the request text"
+
+
+async def test_the_query_embedding_cache_is_bounded(monkeypatch):
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.0]]))
+    monkeypatch.setattr(vdb, "_QUERY_EMBEDDING_CACHE_SIZE", 2)
+    for text in ("a", "b", "a", "c"):
+        await vdb._embed_query(text)
+    assert len(vdb._query_embeddings) == 2
+    embed = AsyncMock(return_value=[[1.0]])
+    monkeypatch.setattr(vdb, "_embed_texts", embed)
+    await vdb._embed_query("a")  # used most recently before "c", so it stayed
+    assert embed.await_count == 0
+    await vdb._embed_query("b")  # least recently used, evicted
+    assert embed.await_count == 1
+
+
+async def test_a_failed_embedding_is_not_cached(monkeypatch):
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(side_effect=RuntimeError("gateway down")))
+    with pytest.raises(RuntimeError):
+        await vdb._embed_query("q")
+    assert not vdb._query_embeddings
