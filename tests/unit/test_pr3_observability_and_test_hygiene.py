@@ -138,6 +138,8 @@ def test_redact_secrets_is_linear_on_long_runs_without_whitespace():
         ("+redis://u:" + "pw9" + "@cache", "+redis://[REDACTED]@cache"),
         ("custom" + "1" * 40 + "://alice:" + "pass1" + "@db", "custom" + "1" * 40 + "://[REDACTED]@db"),
         ("9.x+db://bob:" + "pass2" + "@h", "9.x+db://[REDACTED]@h"),
+        ("x+postgres://u:" + "pass5" + "@h -db://v:" + "pass6" + "@g", "x+postgres://[REDACTED]@h -db://[REDACTED]@g"),
+        ("a://u:" + "p7" + "@b@c://w:" + "p8" + "@d", "a://[REDACTED]@b@c://[REDACTED]@d"),
         ("1111://ab://u:" + "pass3" + "@h", "1111://ab://[REDACTED]@h"),
         ("1111://u:" + "pass4" + "@h", "1111://u:" + "pass4" + "@h"),  # a scheme starts with a letter
     ],

@@ -37,6 +37,8 @@ WORKDIR /opt/pydantic-agents
 # The lock is platform-specific: build this image for linux/arm64 only (an amd64 build fails on wheel
 # selection, by design).
 # Extras baked in: vector (ADR/architecture retrieval) and turso (STATE_BACKEND=turso, inert by default).
+# Files copied into the image: keep this list in step with the image-input check of the image-smoke job in
+# .github/workflows/ci.yml, which skips the PR build when none of them changed.
 COPY requirements.lock ./
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements.lock
 
