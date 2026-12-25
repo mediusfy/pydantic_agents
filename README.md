@@ -36,9 +36,8 @@ Agents are registered into a shared `AgentRegistry` (`pydantic_agents/core/regis
 `registry.get(name)` triggers `AgentRegistry._lazy_init`,
 which looks up `AGENT_TOOL_CATEGORIES[name]` in `tool_assignments.py` and calls
 `core/tools/registry.py::apply_tools`, which attaches every tool in `core/tools/*.py` whose
-category matches (and a few agents also define role-specific tools with `@<name>_agent.tool`). E.g. `crypto_oracle` gets category `finance`/`news`, which is how it ends up
-with `search_news`/market-data tools even though `crypto_oracle.py` itself has no `@agent.tool`
-decorators. This is how the parent monorepo exposes agents as MCP tools
+category matches (and a few agents also define role-specific tools with `@<name>_agent.tool`). E.g. `backend` gets
+category `go_build`, which is how it ends up with `run_go_build` even though `backend.py` itself does not define it. This is how the parent monorepo exposes agents as MCP tools
 (`mcp__litellm__agents-run_<name>`).
 
 ## Layout
@@ -58,8 +57,7 @@ src/pydantic_agents/
       factory.py           # create_model(): routes model specs through LiteLLM/native providers
   agents/
     registration.py
-    (24 SDLC + 4 platform intelligence agents: cto, ba, backend, frontend, test_eng, security, ...)
-    non_technical/         # 9 utility agents (weather, accountant, crypto_oracle, ...)
+    (16 SDLC agents: cto, ba, backend, frontend, test_eng, review, security, ...)
 ```
 
 ## Setup
@@ -109,9 +107,9 @@ a new `providers:` entry whose `config.agent` is its registry name. Give a case
 
 ## Checking a deploy
 
-`make smoke-deploy` (`scripts/post_deploy_smoke.py`) calls `run_review`, `run_security` and `run_crypto_oracle` once each through the
-MCP endpoint and checks that every result parses as its typed model (`ReviewResult`, `SecurityReport`, `Forecast`). It
-catches a rollout that cannot reach the model gateway or the database behind the memory tools, or that returns output
+`make smoke-deploy` (`scripts/post_deploy_smoke.py`) calls `run_review` and `run_security` once each through the
+MCP endpoint and checks that every result parses as its typed model (`ReviewResult`, `SecurityReport`). It
+catches a rollout that cannot reach the model gateway or the database behind context retrieval, or that returns output
 clients cannot parse. It uses the `mcp` SDK client (already a dependency) over streamable HTTP. It costs tokens, so run it
 after a deploy rather than in CI:
 

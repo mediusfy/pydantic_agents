@@ -4,7 +4,7 @@ Entry point for AI coding agents and human contributors working in `pydantic_age
 
 ## What this repo is
 
-A Python package of [pydantic_ai](https://ai.pydantic.dev/) agents (SDLC roles such as `cto`, `backend`, `review`, `security`, plus non-technical utility agents), an orchestration pipeline, and a FastMCP server that exposes each agent as a `run_<name>` tool. Model calls go through a LiteLLM proxy by default (`MODEL_PROVIDER=litellm`). Shared tools are attached to agents lazily by category (`core/tool_assignments.py` → `core/tools/registry.py`); a few agents also define their own with `@agent.tool`.
+A Python package of [pydantic_ai](https://ai.pydantic.dev/) agents (SDLC roles such as `cto`, `backend`, `review`, `security`), an orchestration pipeline, and a FastMCP server that exposes each agent as a `run_<name>` tool. Model calls go through a LiteLLM proxy by default (`MODEL_PROVIDER=litellm`). Shared tools are attached to agents lazily by category (`core/tool_assignments.py` → `core/tools/registry.py`); a few agents also define their own with `@agent.tool`.
 
 ## Commands
 
@@ -15,7 +15,7 @@ make typecheck        # mypy src
 make test             # pytest tests -q -n auto, in parallel (make test-unit / make test-integration for one level)
 make cov              # tests with a coverage report
 make smoke            # import the MCP server and count its tools (same as the CI smoke job)
-make smoke-deploy     # after a deploy: real run_review / run_security / run_crypto_oracle calls via the MCP endpoint
+make smoke-deploy     # after a deploy: real run_review / run_security calls via the MCP endpoint
 make lock-check       # fails if requirements.lock or uv.lock is stale; make lock regenerates
 make ci               # lint + typecheck + test + smoke + lock-check
 ```

@@ -194,6 +194,12 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- `review` and `security` get the secret scan in their instructions (`secret_scan_note`), run in code on the request,
+  instead of a `scan_for_secrets` tool the model had to feed the whole artifact back into. They, and `quality_gate`,
+  no longer get the memory tools (`log_activity` / `query_history`) or `search_pattern_in_content`; on the deployed
+  server, where the workspace is empty, `review` and `security` now run with no tools at all.
+- `search_duckduckgo` and `get_current_datetime` are no longer in the `search` (code search) category, so `cto`,
+  `security`, `test_eng` and `service_engineer` stop getting web search.
 - CI cancels a PR's in-progress `CI` and `Changelog` runs when a newer commit is pushed, and every CI job has a timeout.
 - `image-smoke` skips its build on a PR that changes none of `Dockerfile`, `requirements.lock`, `pyproject.toml`,
   `README.md` or `src/`; on main it still always runs.
@@ -353,6 +359,13 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Shared tools without a docstring (`scan_for_secrets`, the `validate_*` tools, `parse_go_ast`, the package-version
+  checks) reached the model with an empty description; `apply_tools` now passes the registered description.
+- The pipeline's advisory stage judged the CTO against a hard-coded org context and the implementation stage built
+  `ProjectState` from literals; both now use the `ORG_*` settings, as direct `run_cto` / `run_backend` calls do.
+- The UX agent's `bottlenecks_identified` were dropped before the frontend agent saw the UX guidelines.
+- The secret scanner's `jwt_token` and connection-string patterns took quadratic time on a long line of repeated
+  prefixes (about 1s per 60k characters each); they now start only at a token boundary or bound the user and password.
 - `redact_secrets` no longer takes quadratic time on long text without whitespace: the DSN pattern rescanned every long
   word to its end, so redacting a 100k-character prompt took ~10s (now ~1ms). It now starts only where a run of scheme
   characters begins and scans it once (possessive quantifiers), and redacts exactly what the old pattern did.
@@ -662,6 +675,9 @@ fresh **Unreleased** section above it.
   created per embedding call (its tests patch the class, and a shared client needs lifecycle handling).
 
 ### Removed
+- Eval cases and providers for the agents retired in #84 (`crypto_oracle`, `market_shark`, `price_analyst`,
+  `holiday_planner`, `accountant`, `critic`), and the `run_crypto_oracle` check in `make smoke-deploy`, which failed on
+  every run because the endpoint no longer exposes that tool.
 - The event broker (`core/event_broker.py`) and the MCP tools `submit_async_task`, `check_task_status`,
   `wait_for_task` and `task_context`: tasks were submitted but nothing consumed them, so `wait_for_task` always
   timed out.

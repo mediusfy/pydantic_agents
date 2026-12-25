@@ -268,8 +268,11 @@ class ImplementationStage(StageRunner):
             markdown_ctx=markdown_ctx,
             cto_advice=state.advisory_results.get("cto", ""),
             ux_advice=state.advisory_results.get("ux", ""),
+            # Environment and owner come from ORG_ENVIRONMENT / ORG_TEAM_OWNER, as for a direct run_backend call.
             project_state=ProjectState(
-                base_path=f"/app/{config.project}", environment="dev", team_owner="platform-engineering"
+                base_path=f"/app/{config.project}",
+                environment=settings.org_environment,
+                team_owner=settings.org_team_owner,
             ),
             progress=progress,
         )

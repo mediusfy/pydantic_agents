@@ -47,7 +47,7 @@ recent-context: ## Print .ai/recent_context.md from the ai-recent-context branch
 		|| { echo "make recent-context: could not fetch the ai-recent-context branch from origin (see git's error above)." >&2; exit 1; }
 	@git show refs/remotes/origin/ai-recent-context:.ai/recent_context.md
 
-smoke-deploy: ## After a deploy: call run_review, run_security and run_crypto_oracle through the MCP endpoint (costs tokens; needs MCP_URL/MCP_KEY or LITELLM_BASE_URL/LITELLM_VIRTUAL_KEY)
+smoke-deploy: ## After a deploy: call run_review and run_security through the MCP endpoint (costs tokens; needs MCP_URL/MCP_KEY or LITELLM_BASE_URL/LITELLM_VIRTUAL_KEY)
 	uv run python scripts/post_deploy_smoke.py
 
 serve: ## Run the MCP server locally on $(PORT)

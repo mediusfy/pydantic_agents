@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, RunContext
 
 from pydantic_agents.core.models.core import (
     SECURITY_CRITICAL_MAX_SCORE,
@@ -11,6 +11,7 @@ from pydantic_agents.core.models.core import (
 )
 from pydantic_agents.core.models.factory import create_model
 from pydantic_agents.core.settings import settings
+from pydantic_agents.core.tools.secrets import secret_scan_note
 
 
 @dataclass
@@ -87,3 +88,9 @@ security_agent = Agent(
     defer_model_check=True,
     retries=settings.agent_retries,
 )
+
+
+@security_agent.instructions
+def _secret_scan(ctx: RunContext[SecurityDeps | None]) -> str:
+    """The deterministic secret scan of the request (see ``secret_scan_note``)."""
+    return secret_scan_note(ctx.prompt) if isinstance(ctx.prompt, str) else ""

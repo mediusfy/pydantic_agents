@@ -182,7 +182,7 @@ async def test_the_backend_receives_the_project_state_as_deps(env):
 
     [(_, _, deps)] = [c for c in env.provider.calls if c[0] == "backend"]
     assert deps.base_path == "/app/proj"
-    assert (deps.environment, deps.team_owner) == ("dev", "platform-engineering")
+    assert (deps.environment, deps.team_owner) == (settings.org_environment, settings.org_team_owner)
 
 
 async def test_the_frontend_prompt_adds_markdown_ux_and_the_story_title(env):

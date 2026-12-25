@@ -5,6 +5,7 @@ from pydantic_ai import Agent, RunContext
 from pydantic_agents.core.models.core import ReviewResult
 from pydantic_agents.core.models.factory import create_model
 from pydantic_agents.core.settings import settings
+from pydantic_agents.core.tools.secrets import secret_scan_note
 
 REVIEW_BLUEPRINT_SUMMARY = "Event-driven hexagonal services, gRPC-enabled, CloudEvents-compliant."
 
@@ -89,3 +90,9 @@ def _review_criteria(ctx: RunContext[ReviewCriteria | None]) -> str:
     if criteria.bounded_contexts:
         lines.append(f"- Artifacts must stay within these bounded contexts: {', '.join(criteria.bounded_contexts)}")
     return "\n".join(lines)
+
+
+@review_agent.instructions
+def _secret_scan(ctx: RunContext[ReviewCriteria | None]) -> str:
+    """The deterministic secret scan of the request (see ``secret_scan_note``)."""
+    return secret_scan_note(ctx.prompt) if isinstance(ctx.prompt, str) else ""

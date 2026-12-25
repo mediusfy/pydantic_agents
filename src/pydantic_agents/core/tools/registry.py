@@ -166,8 +166,13 @@ def apply_tools(agent, categories: list[str]):
     for name, fn in tools:
         if name not in attached:
             wrapped = _wrap_tool_with_tracing(fn, name)
-            prepare = _hide_without_workspace if tool_registry[name].requires_workspace else None
+            tool_def = tool_registry[name]
+            prepare = _hide_without_workspace if tool_def.requires_workspace else None
+            # pydantic_ai describes a tool from its docstring. A function without one reached the model with an
+            # empty description (scan_for_secrets, the validators, the package checks), so the registered
+            # description is used for those; a docstring, which can also describe the parameters, still wins.
+            description = None if inspect.getdoc(fn) else tool_def.description
             if _tool_takes_context(fn):
-                agent.tool(wrapped, prepare=prepare)
+                agent.tool(wrapped, prepare=prepare, description=description)
             else:
-                agent.tool_plain(wrapped, prepare=prepare)
+                agent.tool_plain(wrapped, prepare=prepare, description=description)

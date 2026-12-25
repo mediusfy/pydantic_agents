@@ -23,3 +23,12 @@ def test_scan_for_secrets_redacts_matches_and_catches_expanded_patterns():
         assert "abcdefghijklmnopqrstuvwxyz123456" not in finding["snippet"]
         assert "my_super_secret_token_value_12345" not in finding["snippet"]
         assert "[REDACTED]" in finding["snippet"]
+
+
+def test_the_scanner_stays_linear_on_long_lines_of_repeated_prefixes():
+    import time
+
+    for text in ("eyJ" * 20_000, "postgres://a:" * 5_000, "redis://a:" * 6_000, "mongodb://a:" * 5_000):
+        start = time.perf_counter()
+        scan_for_secrets(MagicMock(), text)
+        assert time.perf_counter() - start < 1.0, text[:20]

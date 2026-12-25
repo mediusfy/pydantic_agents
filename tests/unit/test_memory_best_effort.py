@@ -121,7 +121,8 @@ async def test_an_agent_run_completes_when_the_store_is_down():
     from pydantic_agents.core.registry import registry
 
     register_all_agents()
-    agent = registry.get("review")
+    # review no longer has memory tools (2026-12-25); cto still does.
+    agent = registry.get("cto")
 
     calls = []
 
@@ -129,13 +130,13 @@ async def test_an_agent_run_completes_when_the_store_is_down():
         calls.append(len(messages))
         if len(calls) == 1:
             return ModelResponse(parts=[ToolCallPart("log_activity", {"action": "Review", "summary": "looked at it"})])
-        verdict = {"approved": True, "feedback": [], "security_score": 90, "risk_level": "LOW"}
+        verdict = {"approved_to_proceed": False, "recommendations": ["ok"]}
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, verdict)])
 
     down = AsyncMock(side_effect=OSError('password authentication failed for user "jocham"'))
     with patch.object(memory.vector_db, "async_add_documents", down), agent.override(model=FunctionModel(model)):
         result = await agent.run("review this")
 
-    assert result.output.approved is True
+    assert result.output.recommendations == ["ok"]
     assert len(calls) == 2
     down.assert_awaited_once()  # the tool really ran (and degraded) rather than being skipped
