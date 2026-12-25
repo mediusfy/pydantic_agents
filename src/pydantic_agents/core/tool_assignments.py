@@ -6,9 +6,13 @@ AGENT_TOOL_CATEGORIES = {
     "qa_executor": ["validation", "go_build", "test_run", "memory", "a2a", "fs_read"],
     "sre": ["web", "security", "validation", "deps", "memory", "a2a", "fs_read"],
     # Verifiers get read and execute tools only: a gate that could delegate to the agent it judges is no gate.
-    "quality_gate": ["validation", "go_build", "memory"],
-    "review": ["security", "memory", "fs_read"],
-    "security": ["search", "security", "memory", "fs_read"],
+    # Nor do they get memory: query_history only sees the current run, so a one-shot review finds nothing in it, and
+    # each log_activity call is an extra request that resends the whole artifact. review and security judge the
+    # artifact in the request; their secret scan runs in code (secret_scan_note), not as a tool the model has to
+    # feed the artifact back into, and only the workspace tools (hidden while it is empty) remain.
+    "quality_gate": ["validation", "go_build"],
+    "review": ["code_review", "fs_read"],
+    "security": ["code_review", "fs_read"],
     "docs": ["web", "documentation", "a2a", "fs_read"],
     "cto": ["search", "memory", "a2a", "fs_read"],
     "ux": ["web", "search", "memory", "documentation", "a2a", "fs_read"],

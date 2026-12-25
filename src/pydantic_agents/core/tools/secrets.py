@@ -1,3 +1,4 @@
+import functools
 import re
 from typing import Any
 
@@ -54,7 +55,8 @@ def _redact_line(line: str, pattern: str) -> str:
     return re.sub(pattern, "[REDACTED]", line.strip())[:120]
 
 
-def scan_for_secrets(ctx: RunContext[Any], content: str) -> list[dict]:
+def find_secrets(content: str) -> list[dict]:
+    """Every line of ``content`` that matches a secret pattern, with the matched value redacted."""
     findings = []
     for name, pattern, severity in PATTERNS:
         for i, line in enumerate(content.splitlines(), 1):
@@ -68,6 +70,42 @@ def scan_for_secrets(ctx: RunContext[Any], content: str) -> list[dict]:
                     }
                 )
     return findings
+
+
+def scan_for_secrets(ctx: RunContext[Any], content: str) -> list[dict]:
+    return find_secrets(content)
+
+
+# Most findings listed in the note; past this the note says how many more there are.
+_NOTE_MAX_FINDINGS = 20
+
+
+@functools.lru_cache(maxsize=32)
+def secret_scan_note(text: str) -> str:
+    """The scanner's result on ``text`` as an instructions section, for agents that judge the artifact in the prompt.
+
+    The review and security agents used to get ``scan_for_secrets`` as a tool. Calling it made the model write the
+    whole artifact out again as the ``content`` argument (output tokens, the dearest kind), cost an extra request that
+    resent the full prompt, and the scan only ran when the model thought of it. Running it here costs nothing, always
+    runs, and the snippets are already redacted. Cached because pydantic_ai renders instructions on every request.
+    """
+    findings = find_secrets(text)
+    header = "## Automated secret scan (regex, run on the request before you saw it)\n"
+    if not findings:
+        return header + (
+            "No hardcoded credential matched a known pattern. The scanner only knows common key formats, so still "
+            "judge anything that looks like a secret yourself."
+        )
+    lines = [
+        f"- {f['severity'].upper()} {f['type']}: `{f['snippet']}` (line {f['line']} of the request)"
+        for f in findings[:_NOTE_MAX_FINDINGS]
+    ]
+    if len(findings) > _NOTE_MAX_FINDINGS:
+        lines.append(f"- ... and {len(findings) - _NOTE_MAX_FINDINGS} more matches")
+    return header + (
+        "Possible hardcoded credentials (values redacted). Confirm each against the artifact: a placeholder, a test "
+        "fixture or a value read from the environment is not a finding.\n" + "\n".join(lines)
+    )
 
 
 register_tool(

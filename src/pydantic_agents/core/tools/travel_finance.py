@@ -9,14 +9,14 @@ from pydantic_agents.core.tools.registry import register_tool
 
 
 def get_current_datetime(ctx: RunContext[Any]) -> str:
-    """Get the current date and time in UTC. Crucial for understanding 'now' in pricing or travel."""
+    """Get the current date and time in UTC."""
     now = datetime.now(UTC)
     return f"Current UTC Date and Time: {now.isoformat()}"
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 async def search_duckduckgo(ctx: RunContext[Any], query: str, max_results: int = 5) -> str:
-    """Perform a DuckDuckGo web search to find current pricing, news, or travel info."""
+    """Search the public web with DuckDuckGo (for documentation, release notes or current information)."""
     try:
         from duckduckgo_search import DDGS
 
@@ -85,17 +85,21 @@ async def get_weather_forecast(ctx: RunContext[Any], lat: float, lon: float) -> 
         return f"Weather fetch failed: {e}"
 
 
+# Web search sits under "web" only. Listed under "search" too (which means searching the workspace's code), it also
+# reached cto, security, test_eng and service_engineer: agents that judge or edit the artifact in front of them, where
+# a web search is an extra round trip that resends the whole prompt, and its query can carry pieces of the code under
+# review to a third party.
 register_tool(
     "get_current_datetime",
     get_current_datetime,
     "Get current date and time",
-    ["web", "search", "planning", "pricing", "news"],
+    ["web", "planning", "pricing", "news"],
 )
 register_tool(
     "search_duckduckgo",
     search_duckduckgo,
     "Search the web for current events, prices, and info",
-    ["web", "search", "planning", "pricing", "news"],
+    ["web", "planning", "pricing", "news"],
 )
 register_tool(
     "search_news",

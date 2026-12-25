@@ -34,11 +34,11 @@ class AdvisoryStage(StageRunner):
         workspace = WorkspaceContext()
         md_context = workspace.get_markdown_context()
 
-        from pydantic_agents.agents.cto import OrgContext
+        from pydantic_agents.agents.cto import default_org_context
 
-        org_ctx = OrgContext(
-            tech_stack=["Go", "Vue", "PostgreSQL", "Redis"], compliance_tier="Standard", monthly_cloud_budget=1000.0
-        )
+        # The same settings-driven context a direct run_cto call gets (ORG_TECH_STACK, ORG_COMPLIANCE_TIER,
+        # ORG_MONTHLY_CLOUD_BUDGET). A literal here meant the pipeline's CTO gate ignored the deployment's settings.
+        org_ctx = default_org_context()
 
         cto_prompt, ux_prompt = await self._build_prompts(story_context, md_context, config.project)
 
@@ -129,6 +129,10 @@ class AdvisoryStage(StageRunner):
             state.advisory_results["ux"] = "UX Guidelines: (failed)"
             return
 
-        recs = result.output.recommendations or []
+        advice = result.output
+        recs = list(advice.recommendations or [])
+        # The UX prompt puts confusing flows in bottlenecks_identified; they were dropped here, so the frontend agent
+        # never saw the problems its recommendations were meant to fix.
+        recs.extend(f"[UX issue] {issue}" for issue in advice.bottlenecks_identified or [])
         state.advisory_results["ux"] = "UX Guidelines:\n" + "\n".join(recs) if recs else "UX Guidelines: (none)"
         logger.info(f"UX recs={len(recs)}")

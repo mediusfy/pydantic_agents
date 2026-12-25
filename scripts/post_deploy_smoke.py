@@ -3,9 +3,9 @@
 Usage: ``post_deploy_smoke.py`` with ``MCP_URL`` (default ``$LITELLM_BASE_URL/mcp``) and ``MCP_KEY`` (default
 ``$LITELLM_VIRTUAL_KEY``) set. Exits non-zero if the endpoint, a tool call or an output check fails.
 
-It calls ``run_review``, ``run_security`` and ``run_crypto_oracle`` once each, so a deploy that cannot reach the model
-gateway, the database behind the memory tools, or that returns output clients cannot parse is caught right after the
-rollout. Each call costs tokens; run it after a deploy, not in CI.
+It calls ``run_review`` and ``run_security`` once each, so a deploy that cannot reach the model gateway, the database
+behind context retrieval, or that returns output clients cannot parse is caught right after the rollout. Each call
+costs tokens; run it after a deploy, not in CI.
 """
 
 import asyncio
@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from pydantic_agents.core.models.analysis import Forecast
 from pydantic_agents.core.models.core import SECURITY_PASS_SCORE, ReviewResult, SecurityReport
 
 REVIEW_SNIPPET = """\
@@ -26,13 +25,6 @@ func health(w http.ResponseWriter, r *http.Request) {
     w.Write([]byte("ok"))
 }
 """
-
-# Figures are supplied and tools are ruled out: an open-ended forecast lets the agent research freely, which can
-# exceed the pod key's tokens-per-minute limit (HTTP 429) and says nothing about whether the deploy works.
-FORECAST_REQUEST = (
-    "Forecast BTC over the next 7 days. Use only these figures: spot 60000 USD, 30-day range 55000-65000 USD. "
-    "Do not call tools."
-)
 
 # An agent call is a full LLM run with tool use, so it can take minutes; do not tidy this down.
 TOOL_TIMEOUT_SECONDS = 600
@@ -59,11 +51,6 @@ def check_security(text: str) -> str:
     return f"passed={report.passed} score={report.score}"
 
 
-def check_forecast(text: str) -> str:
-    forecast = Forecast.model_validate_json(text)
-    return f"{forecast.asset}: {len(forecast.scenarios)} scenarios, {len(forecast.sources)} sources"
-
-
 @dataclass(frozen=True)
 class Check:
     tool: str
@@ -74,7 +61,6 @@ class Check:
 CHECKS = (
     Check("run_review", f"Review this Go snippet for production readiness:\n\n{REVIEW_SNIPPET}", check_review),
     Check("run_security", f"Audit this Go snippet:\n\n{REVIEW_SNIPPET}", check_security),
-    Check("run_crypto_oracle", FORECAST_REQUEST, check_forecast),
 )
 
 

@@ -192,6 +192,12 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- `review` and `security` get the secret scan in their instructions (`secret_scan_note`), run in code on the request,
+  instead of a `scan_for_secrets` tool the model had to feed the whole artifact back into. They, and `quality_gate`,
+  no longer get the memory tools (`log_activity` / `query_history`) or `search_pattern_in_content`; on the deployed
+  server, where the workspace is empty, `review` and `security` now run with no tools at all.
+- `search_duckduckgo` and `get_current_datetime` are no longer in the `search` (code search) category, so `cto`,
+  `security`, `test_eng` and `service_engineer` stop getting web search.
 - The existing-code pipeline's two gate-outcome handlers (`_apply_quality_gate_outcome`, `_apply_review_outcome` in
   `core/existing_code_handler.py`) now share one `_apply_gate_outcome` helper that does the exception check, duration
   handling and stage-event recording once, with each gate supplying only its result-field assignment and verdict. No
@@ -346,6 +352,11 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Shared tools without a docstring (`scan_for_secrets`, the `validate_*` tools, `parse_go_ast`, the package-version
+  checks) reached the model with an empty description; `apply_tools` now passes the registered description.
+- The pipeline's advisory stage judged the CTO against a hard-coded org context and the implementation stage built
+  `ProjectState` from literals; both now use the `ORG_*` settings, as direct `run_cto` / `run_backend` calls do.
+- The UX agent's `bottlenecks_identified` were dropped before the frontend agent saw the UX guidelines.
 - `platform_metrics` stored 0 input, output and cached tokens (and $0 cost) for every run on a reasoning model since late
   November: pydantic-ai 1.61 drops a response's whole usage when genai-prices returns a field it does not know, and
   genai-prices 0.1.x returns `output_reasoning_tokens` for GLM 5.3 behind `deepseek-v4-pro`. `genai-prices` is now
@@ -651,6 +662,9 @@ fresh **Unreleased** section above it.
   created per embedding call (its tests patch the class, and a shared client needs lifecycle handling).
 
 ### Removed
+- Eval cases and providers for the agents retired in #84 (`crypto_oracle`, `market_shark`, `price_analyst`,
+  `holiday_planner`, `accountant`, `critic`), and the `run_crypto_oracle` check in `make smoke-deploy`, which failed on
+  every run because the endpoint no longer exposes that tool.
 - The event broker (`core/event_broker.py`) and the MCP tools `submit_async_task`, `check_task_status`,
   `wait_for_task` and `task_context`: tasks were submitted but nothing consumed them, so `wait_for_task` always
   timed out.
