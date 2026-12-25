@@ -204,7 +204,7 @@ def test_the_last_block_alone_overflowing_gets_a_marker_without_a_list(tmp_path)
 
 
 def _blocks(*texts):
-    return [(text.split("\n", 1)[0].removeprefix("### "), text) for text in texts]
+    return [(text.split("\n", 1)[0].removeprefix("### "), text, text.index("\n") + 1) for text in texts]
 
 
 def test_a_block_with_no_room_left_is_named_not_dropped():
@@ -261,10 +261,11 @@ def test_zero_disables_the_cap_even_for_large_guidelines(tmp_path, monkeypatch):
     assert "truncated" not in ctx.get_markdown_context(max_chars=0)
 
 
-def test_the_first_adr_cut_inside_its_file_line_is_named(tmp_path):
+@pytest.mark.parametrize("budget", [43, 46, 50, 60])
+def test_the_first_adr_cut_inside_its_headings_is_named(tmp_path, budget):
     adrs = tmp_path / "adrs"
     adrs.mkdir()
     (adrs / "0001.md").write_text("a" * 50)
-    # "### Architectural Decision Records (ADRs)\n" is 42 characters; 50 ends inside "==== 0001.md ====".
-    body = _ctx(tmp_path).get_markdown_context(max_chars=50)
+    # 42 characters of section heading, then 18 of "==== 0001.md ====\n": every budget here ends inside them.
+    body = _ctx(tmp_path).get_markdown_context(max_chars=budget)
     assert body.endswith("also not shown: adrs/0001.md]")

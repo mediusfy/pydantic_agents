@@ -85,7 +85,7 @@ class WorkspaceContext:
 
         return "REPOSITORY CONTEXT:\n" + "\n\n".join(context_lines)
 
-    def _standard_file_blocks(self) -> list[tuple[str, str]]:
+    def _standard_file_blocks(self) -> list[tuple[str, str, int]]:
         blocks = []
         for filename in ["AGENTS.md", "CODING_STANDARDS.md"]:
             filepath = os.path.join(self.root_dir, filename)
@@ -93,12 +93,13 @@ class WorkspaceContext:
                 continue
             content = _read_text(filepath, filename)
             if content:
-                blocks.append((filename, f"### {filename}\n{content}"))
+                heading = f"### {filename}\n"
+                blocks.append((filename, heading + content, len(heading)))
         return blocks
 
-    def _adr_blocks(self) -> list[tuple[str, str]]:
-        """One ``(name, text)`` per ADR, so the guideline budget can name each ADR it leaves out. The first carries
-        the section heading; joined with blank lines they read as one ADR section."""
+    def _adr_blocks(self) -> list[tuple[str, str, int]]:
+        """One ``(name, text, heading_length)`` per ADR, so the guideline budget can name each ADR it leaves out.
+        The first carries the section heading; joined with blank lines they read as one ADR section."""
         adrs_dir = os.path.join(self.root_dir, "adrs")
         if not os.path.isdir(adrs_dir):
             return []
@@ -108,10 +109,12 @@ class WorkspaceContext:
                 continue
             content = _read_text(os.path.join(adrs_dir, filename), f"ADR {filename}")
             if content:
-                blocks.append((f"adrs/{filename}", f"==== {filename} ====\n{content}"))
+                heading = f"==== {filename} ====\n"
+                blocks.append((f"adrs/{filename}", heading + content, len(heading)))
         if blocks:
-            name, text = blocks[0]
-            blocks[0] = (name, "### Architectural Decision Records (ADRs)\n" + text)
+            name, text, heading_length = blocks[0]
+            section = "### Architectural Decision Records (ADRs)\n"
+            blocks[0] = (name, section + text, len(section) + heading_length)
         return blocks
 
     def get_markdown_context(self, max_chars: int | None = None) -> str:
@@ -135,10 +138,10 @@ class WorkspaceContext:
         return "LOCAL REPOSITORY GUIDELINES:\n" + _within_budget(blocks, budget)
 
 
-def _within_budget(blocks: list[tuple[str, str]], budget: int) -> str:
-    """Join the texts of ``(name, text)`` blocks with blank lines, cutting at ``budget`` characters. Past the cut, a
+def _within_budget(blocks: list[tuple[str, str, int]], budget: int) -> str:
+    """Join the texts of ``(name, text, heading_length)`` blocks with blank lines, cutting at ``budget`` characters. Past the cut, a
     marker names every block not shown; a block counts as shown only if some of it beyond its heading lines fits."""
-    texts = [text for _, text in blocks]
+    texts = [text for _, text, _ in blocks]
     joined = "\n\n".join(texts)
     if budget <= 0 or len(joined) <= budget:
         return joined
@@ -149,22 +152,15 @@ def _within_budget(blocks: list[tuple[str, str]], budget: int) -> str:
             kept.append(text)
             continue
         cut = text[:room].rstrip() if room > 0 else ""
-        shown = _has_content(cut)
+        shown = bool(cut[blocks[index][2] :].strip())
         if shown:
             kept.append(cut)
-        left_out = [name for name, _ in blocks[index + 1 if shown else index :]]
+        left_out = [name for name, _, _ in blocks[index + 1 if shown else index :]]
         marker = f"[Guidelines truncated at {budget} characters"
         marker += f"; also not shown: {', '.join(left_out)}]" if left_out else "]"
         kept.append(marker)
         break
     return "\n\n".join(kept)
-
-
-def _has_content(cut: str) -> bool:
-    """Whether a cut guideline block holds more than its headings: the ``### file`` heading, and for the first ADR
-    the ``==== name ====`` line under the section heading. A cut inside either is no content."""
-    lines = cut.split("\n")[1:]  # the first line is always a heading
-    return any(line.strip() and not line.startswith("==== ") for line in lines)
 
 
 class ArtifactStorageAdapter:
