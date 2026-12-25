@@ -169,3 +169,64 @@ async def test_langgraph_bridge_runs_agents_under_the_shared_limiter():
         )
 
     assert seen["semaphore"] is llm_semaphore()
+
+
+async def test_a_direct_provider_run_gets_a_child_delegation_semaphore(monkeypatch):
+    """Pipeline stages call the provider directly; their runs must still bound delegation fan-out."""
+    from pydantic_agents.core.session_recorder import current_run_context
+
+    monkeypatch.setattr(settings, "max_concurrent_child_delegations", 2)
+    seen = {}
+
+    async def run(*_a, **_k):
+        ctx = current_run_context.get()
+        seen["sem"] = ctx.get("child_semaphore")
+        seen["agent"] = ctx.get("agent_name")
+        return "ok"
+
+    agent = MagicMock()
+    agent.run = run
+    await PydanticAIAgentProvider().run_agent(asyncio.Semaphore(1), "backend", agent, "hi")
+
+    sem = seen["sem"]
+    assert isinstance(sem, asyncio.Semaphore)
+    # Sized by the setting: two permits are free, a third acquire would block.
+    await sem.acquire()
+    await sem.acquire()
+    assert sem.locked()
+    assert seen["agent"] == "backend"
+    assert "child_semaphore" not in current_run_context.get()
+
+
+async def test_a_run_that_already_has_a_child_semaphore_keeps_it():
+    from pydantic_agents.core.session_recorder import current_run_context
+
+    parent = asyncio.Semaphore(5)
+    seen = {}
+
+    async def run(*_a, **_k):
+        seen["sem"] = current_run_context.get().get("child_semaphore")
+        return "ok"
+
+    agent = MagicMock()
+    agent.run = run
+    token = current_run_context.set({"agent_name": "cto", "child_semaphore": parent})
+    try:
+        await PydanticAIAgentProvider().run_agent(asyncio.Semaphore(1), "cto", agent, "hi")
+    finally:
+        current_run_context.reset(token)
+    assert seen["sem"] is parent
+
+
+async def test_the_child_semaphore_is_removed_when_the_run_raises():
+    from pydantic_agents.core.session_recorder import current_run_context
+
+    async def run(*_a, **_k):
+        assert "child_semaphore" in current_run_context.get()
+        raise RuntimeError("model failed")
+
+    agent = MagicMock()
+    agent.run = run
+    with pytest.raises(RuntimeError):
+        await PydanticAIAgentProvider().run_agent(asyncio.Semaphore(1), "backend", agent, "hi")
+    assert "child_semaphore" not in (current_run_context.get() or {})
