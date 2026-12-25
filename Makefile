@@ -23,17 +23,21 @@ format: ## ruff format
 typecheck: ## mypy over src
 	uv run mypy src
 
-test: ## Full test suite
-	uv run pytest tests -q
+# -n auto runs the tests in parallel, one pytest-xdist worker per CPU (as CI does). Each test must pass on its own:
+# a worker may run any test first. Debug one test serially with `uv run pytest <path>::<test> -q`.
+PYTEST_PARALLEL ?= -n auto
+
+test: ## Full test suite (parallel)
+	uv run pytest tests -q $(PYTEST_PARALLEL)
 
 test-unit: ## Unit tests only
-	uv run pytest tests/unit -q
+	uv run pytest tests/unit -q $(PYTEST_PARALLEL)
 
 test-integration: ## Integration tests only
-	uv run pytest tests/integration -q
+	uv run pytest tests/integration -q $(PYTEST_PARALLEL)
 
 cov: ## Tests with coverage report
-	uv run pytest tests -q --cov=pydantic_agents --cov-report=term-missing
+	uv run pytest tests -q $(PYTEST_PARALLEL) --cov=pydantic_agents --cov-report=term-missing
 
 smoke: ## Import the MCP server and count its tools (mirrors CI smoke job)
 	uv run python -c "import asyncio; from pydantic_agents.mcp_server import mcp; print(len(asyncio.run(mcp.list_tools())), 'tools')"

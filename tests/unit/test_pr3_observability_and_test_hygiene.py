@@ -59,6 +59,7 @@ async def test_a2a_delegate_span_excludes_context_summary_preview(monkeypatch):
         return "ok"
 
     monkeypatch.setattr(a2a_tools, "instrumented_query", fake_instrumented_query)
+    register_all_agents()  # the "ba" capability must resolve even when this test runs first on its worker
     res = await a2a_tools.delegate_to_agent(MagicMock(usage=None), "ba", "write story", "secret context body")
     assert res == "ok"
     assert "context_summary_preview" not in captured
@@ -117,6 +118,37 @@ def test_redact_secrets_scrubs_keys_dsns_headers_and_nested_structures():
     assert "tok9876543210" not in dumped
     assert "postgresql://[REDACTED]@pgvector.local:5432/agents" in scrubbed["prompt"]
     assert scrubbed["count"] == 42
+
+
+def test_redact_secrets_is_linear_on_long_runs_without_whitespace():
+    # An unbounded scheme prefix made the DSN pattern rescan every long word to its end: 100k letters took ~10s.
+    import time
+
+    started = time.perf_counter()
+    redact_secrets("x" * 100_000)
+    redact_secrets("aB3" * 33_000)
+    redact_secrets("a1" * 50_000)
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("y" * 50 + "postgres://admin:" + "Hunter2" + "@db/x", "y" * 50 + "postgres://[REDACTED]@db/x"),
+        ("+redis://u:" + "pw9" + "@cache", "+redis://[REDACTED]@cache"),
+        ("custom" + "1" * 40 + "://alice:" + "pass1" + "@db", "custom" + "1" * 40 + "://[REDACTED]@db"),
+        ("9.x+db://bob:" + "pass2" + "@h", "9.x+db://[REDACTED]@h"),
+        ("x+postgres://u:" + "pass5" + "@h -db://v:" + "pass6" + "@g", "x+postgres://[REDACTED]@h -db://[REDACTED]@g"),
+        ("a://u:" + "p7" + "@b@c://w:" + "p8" + "@d", "a://[REDACTED]@b@c://[REDACTED]@d"),
+        ("1111://ab://u:" + "pass3" + "@h", "1111://ab://[REDACTED]@h"),
+        ("1111://u:" + "pass4" + "@h", "1111://u:" + "pass4" + "@h"),  # a scheme starts with a letter
+    ],
+)
+def test_redact_secrets_redacts_url_credentials_like_the_unbounded_pattern(text, expected):
+    import re
+
+    unbounded = re.sub(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^:/\s@]+:[^@\s]+@", r"\1[REDACTED]@", text)
+    assert redact_secrets(text) == expected == unbounded
 
 
 @pytest.mark.asyncio

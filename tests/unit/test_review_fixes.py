@@ -161,8 +161,10 @@ class TestRegistryRun:
 
 
 async def test_delegate_to_agent_passes_the_caller_usage(monkeypatch):
+    from pydantic_agents.agents.registration import register_all_agents
     from pydantic_agents.core.tools import a2a_tools
 
+    register_all_agents()  # "backend" must resolve even when this test runs first on its worker
     seen = {}
 
     async def fake_query(**kwargs):
