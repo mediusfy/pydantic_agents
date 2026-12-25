@@ -142,6 +142,7 @@ async def test_hybrid_issues_vector_and_text_queries_with_same_filters(
 ):
     monkeypatch.setattr(settings, "retrieval_hybrid", True)
     monkeypatch.setattr(settings, "rerank_model", "")
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0)  # the relevance floor has its own tests below
     pool = _Pool(fetch_results=[_rows("v1"), _rows("t1")])
     monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
     monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.1, 0.2]]))
@@ -170,6 +171,7 @@ async def test_hybrid_issues_vector_and_text_queries_with_same_filters(
 
 async def test_hybrid_disabled_issues_single_vector_query(monkeypatch, no_table):
     monkeypatch.setattr(settings, "retrieval_hybrid", False)
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0)
     pool = _Pool(fetch_results=[_rows("a", "b", "c")])
     monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
     monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.5]]))
@@ -483,3 +485,43 @@ async def test_search_domains_does_not_embed_when_the_database_is_unreachable(mo
     embed.assert_not_awaited()  # loading the local model with nowhere to search is what hung CI
     assert all(isinstance(item, ConnectionRefusedError) for item in out)
     assert len(out) == 2
+
+
+# ── relevance floor ────────────────────────────────────────────────────────
+
+
+async def test_the_relevance_floor_bounds_both_candidate_queries(monkeypatch, no_table):
+    monkeypatch.setattr(settings, "retrieval_hybrid", True)
+    monkeypatch.setattr(settings, "rerank_model", "")
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0.7)
+    pool = _Pool(fetch_results=[_rows("v1"), _rows("t1")])
+    monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.1, 0.2]]))
+
+    await vdb.vector_db._search("adrs", "the query", 3, "proj")
+
+    (vec_sql, vec_args), (txt_sql, txt_args) = _fetches(pool)
+    assert "metadata->>'project' = $3" in vec_sql
+    assert "(embedding <=> $1::vector) <= $4" in vec_sql
+    assert vec_args == ("[0.1,0.2]", 20, "proj", 0.7)
+    assert "metadata->>'project' = $3" in txt_sql
+    assert "(embedding <=> $4::vector) <= $5" in txt_sql
+    assert txt_args == ("the | query", 20, "proj", "[0.1,0.2]", 0.7)
+
+
+async def test_the_relevance_floor_applies_without_hybrid_too(monkeypatch, no_table):
+    monkeypatch.setattr(settings, "retrieval_hybrid", False)
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0.5)
+    pool = _Pool(fetch_results=[_rows("a")])
+    monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.5]]))
+
+    await vdb.vector_db._search("adrs", "q", 2)
+
+    [(vec_sql, vec_args)] = _fetches(pool)
+    assert "WHERE (embedding <=> $1::vector) <= $3" in vec_sql
+    assert vec_args == ("[0.5]", 2, 0.5)
+
+
+def test_the_relevance_floor_is_on_by_default():
+    assert settings.retrieval_max_distance > 0

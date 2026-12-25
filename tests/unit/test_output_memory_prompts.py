@@ -13,6 +13,15 @@ from pydantic_agents.core.utils import serialize_output
 from pydantic_agents.core.vector_db import VectorDBManager
 
 
+@pytest.fixture(autouse=True)
+def _no_relevance_floor(monkeypatch):
+    """These tests pin the metadata-filter SQL; the relevance floor adds a clause of its own, tested in
+    test_hybrid_retrieval.py."""
+    from pydantic_agents.core.settings import settings
+
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0)
+
+
 @pytest.mark.parametrize(
     "output, check",
     [

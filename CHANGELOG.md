@@ -14,6 +14,9 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- `RETRIEVAL_MAX_DISTANCE` (default `0.85`): a cosine-distance floor on context retrieval. Every agent run used to get
+  the top three snippets however unrelated, because the full-text half ORs the query's words; both candidate queries now
+  drop rows further than the floor from the query. `scripts/retrieval_distances.py` prints real distances to tune it.
 - CI runs the test suite in parallel with `pytest-xdist` (`-n auto`, new `dev` dependency); `make test` does the same
   (`PYTEST_PARALLEL=` for a serial run). About 35s to 20s locally on 4 CPUs.
 - Add comment-only PR Pipeline reviews through the pinned organization wrapper; keep existing CI and deterministic checks.
@@ -200,6 +203,8 @@ fresh **Unreleased** section above it.
   server, where the workspace is empty, `review` and `security` now run with no tools at all.
 - `search_duckduckgo` and `get_current_datetime` are no longer in the `search` (code search) category, so `cto`,
   `security`, `test_eng` and `service_engineer` stop getting web search.
+- The context prepended to `run_<agent>` requests is headed as possibly relevant, retrieved by similarity and possibly
+  about another project, instead of "Relevant Architecture Context".
 - CI cancels a PR's in-progress `CI` and `Changelog` runs when a newer commit is pushed, and every CI job has a timeout.
 - `image-smoke` skips its build on a PR that changes none of `Dockerfile`, `requirements.lock`, `pyproject.toml`,
   `README.md` or `src/`; on main it still always runs.

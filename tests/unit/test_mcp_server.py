@@ -37,7 +37,9 @@ async def test_run_agent_by_name_local(mock_registry):
     assert result == "local_result_data"
     mock_registry.run.assert_awaited_once()
     prompt = mock_registry.run.await_args.args[1]
-    assert prompt.startswith("Relevant Architecture Context from Knowledge Base:\nsome_context")
+    from pydantic_agents.mcp_server import CONTEXT_HEADING
+
+    assert prompt.startswith(f"{CONTEXT_HEADING}\nsome_context")
     assert prompt.endswith("do local work")
 
 

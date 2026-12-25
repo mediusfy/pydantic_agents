@@ -6,6 +6,15 @@ import pytest
 from pydantic_agents.core import vector_db as vdb
 
 
+@pytest.fixture(autouse=True)
+def _no_relevance_floor(monkeypatch):
+    """These tests pin the metadata-filter SQL; the relevance floor adds a clause of its own, tested in
+    test_hybrid_retrieval.py."""
+    from pydantic_agents.core.settings import settings
+
+    monkeypatch.setattr(settings, "retrieval_max_distance", 0)
+
+
 class _Conn:
     def __init__(self, calls):
         self.calls = calls

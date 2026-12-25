@@ -551,6 +551,17 @@ class VectorDBManager:
                 clauses.append(f"metadata->>'{key}' IS DISTINCT FROM ${len(params) + 2}")
             hybrid = bool(settings.retrieval_hybrid)
             limit = max(20, 4 * n_results) if hybrid else n_results
+            # The relevance floor applies to both candidate lists. The text query does not otherwise read the vector,
+            # so it gets the query vector as one more parameter; the vector query compares against its own $1.
+            max_distance = settings.retrieval_max_distance
+            text_clauses = list(clauses)
+            text_params: list[Any] = list(params)
+            vector_params: list[Any] = list(params)
+            if max_distance > 0:
+                vector_params.append(max_distance)
+                clauses.append(f"(embedding <=> $1::vector) <= ${len(vector_params) + 2}")
+                text_params += [embedding_str, max_distance]
+                text_clauses.append(f"(embedding <=> ${len(text_params) + 1}::vector) <= ${len(text_params) + 2}")
             where = f"WHERE {' AND '.join(clauses)}\n" if clauses else ""
             async with pool.acquire() as conn:
                 vector_rows = await conn.fetch(
@@ -562,14 +573,14 @@ class VectorDBManager:
                     """,
                     embedding_str,
                     limit,
-                    *params,
+                    *vector_params,
                 )
                 by_vector = [row["content"] for row in vector_rows]
                 if not hybrid:
                     return by_vector[:n_results]
                 by_text: list[str] = []
                 if ts_query := _or_tsquery(query):
-                    text_clauses = [*clauses, "content_tsv @@ to_tsquery('english', $1)"]
+                    text_clauses.append("content_tsv @@ to_tsquery('english', $1)")
                     text_rows = await conn.fetch(
                         f"""
                         SELECT content
@@ -580,7 +591,7 @@ class VectorDBManager:
                         """,
                         ts_query,
                         limit,
-                        *params,
+                        *text_params,
                     )
                     by_text = [row["content"] for row in text_rows]
             fused = _rrf_fuse([by_vector, by_text])
