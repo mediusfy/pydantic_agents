@@ -10,6 +10,8 @@ The store is keyed by ``RunContext.run_id``. Only the most recent runs are kept,
 without bound.
 """
 
+import itertools
+import logging
 import re
 from collections import OrderedDict
 from typing import Any
@@ -23,6 +25,12 @@ _MAX_DRAFTS_PER_RUN = 64
 _REFERENCE = re.compile(r"@draft:(d\d+)")
 
 _drafts: OrderedDict[str, dict[str, str]] = OrderedDict()
+# Ids are unique for the process, never per run: a run whose store was evicted and then recreated must not hand out
+# `d1` again, or an earlier `@draft:d1` would silently expand to different code. An evicted id is simply unknown,
+# which makes the model retry with the full content.
+_next_id = itertools.count(1)
+
+logger = logging.getLogger(__name__)
 
 
 def _run_key(ctx: Any) -> str | None:
@@ -43,8 +51,9 @@ def save_draft(ctx: Any, code: str) -> str:
     while len(_drafts) > _MAX_RUNS:
         _drafts.popitem(last=False)
     if len(run) >= _MAX_DRAFTS_PER_RUN:
+        logger.info("Draft store full for run %s; returning the code without a reference", key)
         return ""
-    draft_id = f"d{len(run) + 1}"
+    draft_id = f"d{next(_next_id)}"
     run[draft_id] = code
     return (
         f"\n\n[Draft {draft_id}. To put this code in your artifact unchanged, set that file's content to exactly "
@@ -68,8 +77,12 @@ def expand_drafts(ctx: Any, artifact: Artifact) -> Artifact:
             continue
         code = run.get(match.group(1))
         if code is None:
+            logger.info(
+                "Unknown draft reference %s in %s; asking the model for the full content", content.strip(), path
+            )
             raise ModelRetry(
                 f"`{content.strip()}` for {path} names no draft from this run. Write the file's full content instead."
             )
         expanded[path] = code
+        logger.debug("Expanded draft %s into %s (%d chars)", match.group(1), path, len(code))
     return artifact.model_copy(update={"files": expanded})

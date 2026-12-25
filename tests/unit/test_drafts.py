@@ -1,5 +1,6 @@
 """Sub-agent code drafts: the calling agent references them in its Artifact instead of re-emitting the code."""
 
+import itertools
 import json
 from types import SimpleNamespace
 
@@ -16,6 +17,7 @@ from pydantic_agents.core.models.core import Artifact
 @pytest.fixture(autouse=True)
 def _fresh_store(monkeypatch):
     monkeypatch.setattr(drafts, "_drafts", drafts.OrderedDict())
+    monkeypatch.setattr(drafts, "_next_id", itertools.count(1))
 
 
 def _ctx(run_id="run-1", partial=False):
@@ -104,3 +106,28 @@ async def test_an_unknown_reference_makes_the_model_retry_with_full_content():
     assert calls["n"] == 2
     assert result.output.files == {"e2e/x.spec.ts": "test('x', () => {})"}
 
+
+def test_an_evicted_run_never_gets_its_old_ids_back(monkeypatch):
+    """A run evicted and recreated must not reuse d1, or an earlier @draft:d1 would expand to different code."""
+    monkeypatch.setattr(drafts, "_MAX_RUNS", 1)
+    drafts.save_draft(_ctx("long"), "original")  # d1
+    drafts.save_draft(_ctx("other"), "x")  # evicts "long"
+    note = drafts.save_draft(_ctx("long"), "newer")
+    assert "@draft:d1" not in note
+
+    art = Artifact(agent_name="frontend", files={"a.vue": "@draft:d1"})
+    with pytest.raises(ModelRetry):
+        drafts.expand_drafts(_ctx("long"), art)
+
+
+def test_the_per_run_draft_cap_returns_no_reference(monkeypatch):
+    monkeypatch.setattr(drafts, "_MAX_DRAFTS_PER_RUN", 1)
+    assert drafts.save_draft(_ctx(), "first")
+    assert drafts.save_draft(_ctx(), "second") == ""
+    assert list(drafts._drafts["run-1"].values()) == ["first"]
+
+
+def test_a_reference_with_surrounding_whitespace_expands():
+    drafts.save_draft(_ctx(), "code")
+    art = Artifact(agent_name="frontend", files={"a.vue": "  @draft:d1\n"})
+    assert drafts.expand_drafts(_ctx(), art).files["a.vue"] == "code"
