@@ -1,4 +1,3 @@
-import functools
 import re
 from typing import Any
 
@@ -87,15 +86,15 @@ def scan_for_secrets(ctx: RunContext[Any], content: str) -> list[dict]:
 _NOTE_MAX_FINDINGS = 20
 
 
-@functools.lru_cache(maxsize=32)
 def secret_scan_note(text: str) -> str:
     """The scanner's result on ``text`` as an instructions section, for agents that judge the artifact in the prompt.
 
     The review and security agents used to get ``scan_for_secrets`` as a tool. Calling it made the model write the
     whole artifact out again as the ``content`` argument (output tokens, the dearest kind), cost an extra request that
     resent the full prompt, and the scan only ran when the model thought of it. Running it here costs nothing, always
-    runs, and it reports only the pattern, severity and line, never the artifact's text. Cached because pydantic_ai
-    renders instructions on every request.
+    runs, and it reports only the pattern, severity and line, never the artifact's text. Not cached, although
+    pydantic_ai renders instructions on every request: the scan is linear and cheap, and a cache would keep each prompt,
+    secrets included, in memory after its run.
     """
     findings = find_secrets(text)
     header = "## Automated secret scan (regex, run on the request before you saw it)\n"
