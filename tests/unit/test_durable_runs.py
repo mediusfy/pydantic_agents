@@ -32,7 +32,11 @@ class _Conn:
                 blueprint,
                 framework,
                 attempts,
+                attempt,
             ) = args
+            stored = self.db.get(run_id)
+            if stored is not None and stored.get("attempt", 0) > attempt:
+                return "INSERT 0 0"  # the ON CONFLICT ... WHERE refused a stale attempt
             self.db[run_id] = {
                 "status": status,
                 "project": project,
@@ -45,7 +49,9 @@ class _Conn:
                 "blueprint": blueprint,
                 "framework": framework,
                 "resume_attempts": attempts,
+                "attempt": attempt,
             }
+            return "INSERT 0 1"
 
     async def fetchrow(self, _sql, run_id):
         return self.db.get(run_id)
@@ -114,7 +120,15 @@ async def test_resume_only_for_unfinished_runs(pool, monkeypatch, status, resume
     seen = {}
 
     async def fake_submit(
-        project, requirement, *, run_id=None, resume=False, blueprint="new_feature", framework=None, resume_attempts=0
+        project,
+        requirement,
+        *,
+        run_id=None,
+        resume=False,
+        blueprint="new_feature",
+        framework=None,
+        resume_attempts=0,
+        attempt=1,
     ):
         seen.update(
             project=project,
@@ -415,3 +429,32 @@ async def test_two_concurrent_resumes_start_one_task(pool, monkeypatch):
     assert len(started) == 1
     assert [first, second].count("pipe_aaaaaaaaaaaa") == 1
     assert pipeline_jobs.PIPELINE_RUNS["pipe_aaaaaaaaaaaa"]["resume_attempts"] == 1
+
+
+async def test_a_write_from_an_older_attempt_does_not_overwrite_a_resumed_run(pool):
+    assert await run_store.save_run("pipe_1", _run("running", attempt=2)) is True
+    # a task from attempt 1 (still alive somewhere) finishes late and reports failure
+    assert await run_store.save_run("pipe_1", _run("failed", attempt=1, error="late")) is False
+    assert pool.db["pipe_1"]["status"] == "running"
+    assert pool.db["pipe_1"]["error"] is None
+    assert await run_store.save_run("pipe_1", _run("completed", attempt=2)) is True
+    assert pool.db["pipe_1"]["status"] == "completed"
+
+
+async def test_resume_claims_the_next_attempt(pool, monkeypatch):
+    await run_store.save_run("pipe_abc123def456", _run("running", attempt=3))
+    seen = {}
+
+    async def fake_submit(*_args, **kwargs):
+        seen.update(kwargs)
+        return kwargs["run_id"]
+
+    monkeypatch.setattr(pipeline_jobs, "submit_pipeline_run", fake_submit)
+    assert await pipeline_jobs.resume_pipeline_run("pipe_abc123def456") == "pipe_abc123def456"
+    assert seen["attempt"] == 4
+
+
+async def test_load_run_reports_attempt_zero_for_rows_that_predate_the_column(pool):
+    await run_store.save_run("pipe_1", _run("running"))
+    del pool.db["pipe_1"]["attempt"]
+    assert (await run_store.load_run("pipe_1"))["attempt"] == 0

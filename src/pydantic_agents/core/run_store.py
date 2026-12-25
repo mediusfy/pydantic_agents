@@ -4,6 +4,11 @@
 is what survives a restart, so a poll after the pod restarted still finds the run and can say it was interrupted.
 Persistence is best-effort, like the other database helpers: with no DATABASE_URL, or an unreachable database,
 every call logs and returns None, and runs behave as before (memory only).
+
+Each submit of a run (the first one, and every resume) carries an ``attempt`` number one higher than the stored
+row's. A write from an older attempt never overwrites a newer one: a task that outlived a resume elsewhere (another
+pod, or a process that was only presumed dead) cannot put its stale ``running`` or ``failed`` back over the resumed
+run (ADR 0002, AP-108).
 """
 
 import logging
@@ -62,6 +67,7 @@ async def _ensure_table(conn: Any) -> None:
     await conn.execute("ALTER TABLE pipeline_runs ADD COLUMN IF NOT EXISTS blueprint TEXT")
     await conn.execute("ALTER TABLE pipeline_runs ADD COLUMN IF NOT EXISTS framework TEXT")
     await conn.execute("ALTER TABLE pipeline_runs ADD COLUMN IF NOT EXISTS resume_attempts INTEGER NOT NULL DEFAULT 0")
+    await conn.execute("ALTER TABLE pipeline_runs ADD COLUMN IF NOT EXISTS attempt INTEGER NOT NULL DEFAULT 0")
     await conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_pipeline_runs_status_updated ON pipeline_runs (status, updated_at)"
     )
@@ -72,24 +78,29 @@ def _ts(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
-async def save_run(run_id: str, run: dict[str, Any]) -> None:
-    """Upsert the persistable fields of a run. Never raises."""
-    if not enabled():
-        return
+async def save_run(run_id: str, run: dict[str, Any]) -> bool | None:
+    """Upsert the persistable fields of a run. Never raises.
 
-    async def _op(conn: Any) -> None:
+    Returns False when the stored row belongs to a newer attempt (``run["attempt"]`` is lower), so nothing was
+    written; True when written; None with no database or on a database error.
+    """
+    if not enabled():
+        return None
+
+    async def _op(conn: Any) -> Any:
         await _ensure_table(conn)
-        await conn.execute(
+        return await conn.execute(
             """
             INSERT INTO pipeline_runs
                 (run_id, status, project, requirement, result, error, started_at, completed_at, elapsed_seconds,
-                 blueprint, framework, resume_attempts)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                 blueprint, framework, resume_attempts, attempt)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             ON CONFLICT (run_id) DO UPDATE SET
                 status = EXCLUDED.status, result = EXCLUDED.result, error = EXCLUDED.error,
-                resume_attempts = EXCLUDED.resume_attempts,
+                resume_attempts = EXCLUDED.resume_attempts, attempt = EXCLUDED.attempt,
                 completed_at = EXCLUDED.completed_at, elapsed_seconds = EXCLUDED.elapsed_seconds,
                 updated_at = now()
+            WHERE pipeline_runs.attempt <= EXCLUDED.attempt
             """,
             run_id,
             run.get("status"),
@@ -103,12 +114,23 @@ async def save_run(run_id: str, run: dict[str, Any]) -> None:
             run.get("blueprint"),
             run.get("framework"),
             int(run.get("resume_attempts") or 0),
+            int(run.get("attempt") or 0),
         )
 
     try:
-        await vector_db.with_connection(_op)
+        status = await vector_db.with_connection(_op)
     except Exception as exc:  # best-effort by design
         logger.warning("Could not persist pipeline run %s (%s: %s)", run_id, type(exc).__name__, exc)
+        return None
+    # asyncpg reports "INSERT 0 <rows>"; 0 rows means the conflict's WHERE refused the update.
+    if isinstance(status, str) and status.endswith(" 0"):
+        logger.warning(
+            "Ignored a stale write to pipeline run %s: attempt %s is older than the stored one",
+            run_id,
+            run.get("attempt"),
+        )
+        return False
+    return True
 
 
 async def list_runs(statuses: tuple[str, ...], *, updated_before: datetime, limit: int = 20) -> list[dict[str, Any]]:
@@ -194,4 +216,5 @@ async def load_run(run_id: str) -> dict[str, Any] | None:
     run = {k: row[k] for k in _COLUMNS}
     for key in ("started_at", "completed_at"):
         run[key] = run[key].isoformat() if run[key] else None
+    run["attempt"] = int(row.get("attempt") or 0)
     return run

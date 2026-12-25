@@ -65,11 +65,14 @@ async def submit_pipeline_run(
     blueprint: str = "new_feature",
     framework: str | None = None,
     resume_attempts: int = 0,
+    attempt: int = 1,
 ) -> str:
     """Submit a pipeline run as a background asyncio task.
 
     Creates a new asyncio task running the pipeline the blueprint names (assembled via ``build_pipeline``),
     records its status in ``PIPELINE_RUNS``, and returns the run_id immediately. The caller polls ``get_run``.
+    ``attempt`` must be higher than the stored row's (``resume_pipeline_run`` passes the stored one plus 1), so a
+    task left over from an earlier attempt can no longer write to the row.
     """
     if run_id is None:
         run_id = f"pipe_{uuid.uuid4().hex[:12]}"
@@ -88,6 +91,7 @@ async def submit_pipeline_run(
         "blueprint": blueprint,
         "framework": framework or BLUEPRINTS[blueprint].get("framework", "legacy"),
         "resume_attempts": resume_attempts,
+        "attempt": attempt,
         "result": None,
         "error": None,
         "started_at": datetime.now(UTC).isoformat(),
@@ -228,4 +232,5 @@ async def resume_pipeline_run(run_id: str) -> str | None:
         blueprint=run.get("blueprint") or "new_feature",
         framework=run.get("framework"),
         resume_attempts=int(run.get("resume_attempts") or 0) + 1,
+        attempt=int(run.get("attempt") or 0) + 1,
     )

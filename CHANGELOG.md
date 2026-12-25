@@ -385,6 +385,10 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- A pipeline run's stored row can no longer be overwritten by a task from an earlier attempt. Each submit carries an
+  `attempt` one higher than the stored row's (`resume_pipeline_run` claims the next one), and `run_store.save_run`
+  refuses a write from an older attempt and logs it, so a task that outlived a resume elsewhere cannot put a stale
+  `running` or `failed` back over the resumed run (ADR 0002, AP-108).
 - Agent runs started by the pipeline stages (which call `PydanticAIAgentProvider.run_agent` directly, not
   `registry.run`) had no per-run child semaphore, so their delegation fan-out was unbounded: the children run under the
   parent's LLM permit. The provider now sets one (`MAX_CONCURRENT_CHILD_DELEGATIONS`) when the run has none.
