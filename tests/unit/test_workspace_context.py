@@ -203,3 +203,13 @@ def test_the_last_block_alone_overflowing_gets_a_marker_without_a_list(tmp_path)
     (tmp_path / "AGENTS.md").write_text("x" * 500)
     body = _ctx(tmp_path).get_markdown_context(max_chars=60)
     assert body.endswith("[Guidelines truncated at 60 characters]")
+
+
+def test_a_block_with_no_room_left_is_named_not_dropped():
+    from pydantic_agents.core.adapters.workspace import _within_budget
+
+    # "### A\naaaa" is 10 chars; the separator before the next block leaves no room for any of it.
+    out = _within_budget(["### A\naaaa", "### B\nbbbb", "### C\ncccc"], 11)
+    assert out.startswith("### A\naaaa")
+    assert "bbbb" not in out
+    assert "also not shown: B, C]" in out
