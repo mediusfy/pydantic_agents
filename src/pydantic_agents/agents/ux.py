@@ -1,6 +1,6 @@
 from pydantic_ai import Agent
 
-from pydantic_agents.core.models.core import AgentAdvice
+from pydantic_agents.core.models.core import UXAdvice
 from pydantic_agents.core.models.factory import create_model
 from pydantic_agents.core.settings import settings
 
@@ -12,7 +12,7 @@ Crucially, evaluate how the UX makes the user *feel*. The design should make the
 Provide actionable advice on user flow, accessibility, and intuitive design that the Frontend agent should follow to achieve this balance.
 Highlight any UX bottlenecks or confusing flows in `bottlenecks_identified` and provide specific solutions in `recommendations`.
 """,
-    output_type=AgentAdvice,
+    output_type=UXAdvice,
     defer_model_check=True,
     retries=settings.agent_retries,
 )

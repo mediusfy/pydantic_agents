@@ -203,6 +203,9 @@ fresh **Unreleased** section above it.
   Helm/Kubernetes and CI configuration, Go-only checks marked as such, and an `Exploit scenario:` requirement for every
   finding. `quality_gate` applies its style checks per language instead of Go rules "on every artifact". New eval cases:
   a clean Terraform change passes `security`, plain Python is not judged by Go rules in `quality_gate`.
+- The `ux` agent returns `UXAdvice` (`recommendations`, `bottlenecks_identified`) instead of the CTO's `AgentAdvice`,
+  whose `adr_id`, `approved_to_proceed`, constraints and findings meant nothing for UX, cost about 600 schema tokens per
+  request, and recorded every UX run as a failed verdict in `platform_metrics`.
 - `review` and `security` get the secret scan in their instructions (`secret_scan_note`), run in code on the request,
   instead of a `scan_for_secrets` tool the model had to feed the whole artifact back into. They, and `quality_gate`,
   no longer get the memory tools (`log_activity` / `query_history`) or `search_pattern_in_content`; on the deployed

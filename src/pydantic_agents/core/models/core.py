@@ -176,6 +176,22 @@ class AgentAdvice(BaseModel):
         return self
 
 
+class UXAdvice(BaseModel):
+    """The UX agent's advice for the frontend agent.
+
+    It used to return the CTO's ``AgentAdvice``: ``adr_id``, ``approved_to_proceed``, ``architectural_constraints``
+    and ``findings`` meant nothing for UX, cost schema tokens on every request, and the never-set
+    ``approved_to_proceed`` recorded every UX run as a failed verdict in platform_metrics.
+    """
+
+    recommendations: list[str] = Field(
+        default_factory=list, description="Actionable flow, accessibility and layout advice for the frontend agent"
+    )
+    bottlenecks_identified: list[str] = Field(
+        default_factory=list, description="Confusing flows or UX problems in the stories, each with where it occurs"
+    )
+
+
 class CriterionResult(BaseModel):
     criterion_id: str = Field(description="Acceptance-criterion id the Business Analyst assigned")
     passed: bool
