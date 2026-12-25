@@ -364,6 +364,8 @@ fresh **Unreleased** section above it.
 - The pipeline's advisory stage judged the CTO against a hard-coded org context and the implementation stage built
   `ProjectState` from literals; both now use the `ORG_*` settings, as direct `run_cto` / `run_backend` calls do.
 - The UX agent's `bottlenecks_identified` were dropped before the frontend agent saw the UX guidelines.
+- The secret scanner's `jwt_token` and connection-string patterns took quadratic time on a long line of repeated
+  prefixes (about 1s per 60k characters each); they now start only at a token boundary or bound the user and password.
 - `redact_secrets` no longer takes quadratic time on long text without whitespace: the DSN pattern rescanned every long
   word to its end, so redacting a 100k-character prompt took ~10s (now ~1ms). It now starts only where a run of scheme
   characters begins and scans it once (possessive quantifiers), and redacts exactly what the old pattern did.

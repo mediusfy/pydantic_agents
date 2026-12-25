@@ -26,7 +26,8 @@ PATTERNS = [
     ),
     ("bearer_token", r"(?i)bearer\s+[0-9a-zA-Z\-_\.]{20,}", "high"),
     ("password_in_code", r"(?i)(?:password|passwd|pwd)\s*[:=]\s*['\"][^'\"]{6,}['\"]", "high"),
-    ("jwt_token", r"eyJ[0-9a-zA-Z\-_]+\.eyJ[0-9a-zA-Z\-_]+\.[0-9a-zA-Z\-_]+", "medium"),
+    # Starts only where a token starts: "eyJeyJeyJ..." would otherwise rescan the rest of the line from every "eyJ".
+    ("jwt_token", r"(?<![0-9a-zA-Z\-_])eyJ[0-9a-zA-Z\-_]++\.eyJ[0-9a-zA-Z\-_]++\.[0-9a-zA-Z\-_]+", "medium"),
     ("npm_token", r"npm_[a-z0-9A-Z]{36}", "high"),
     # Communications & SaaS
     ("slack_token", r"xox[baprs]-[0-9a-zA-Z\-]{10,}", "high"),
@@ -44,9 +45,15 @@ PATTERNS = [
     ("stripe_key", r"(?:sk|rk)_(?:test|live)_[0-9a-zA-Z]{24}", "critical"),
     ("square_access_token", r"sqOatp-[0-9A-Za-z\-_]{22}", "high"),
     # Databases
-    ("pg_connection_string", r"postgres(?:ql)?://[^:\s]+:[^\s]+@[\w\.\-]+(?::\d+)?/[\w\.\-]+", "critical"),
-    ("redis_connection_string", r"rediss?://[^:\s]*:[^\s]+@[\w\.\-]+(?::\d+)?", "critical"),
-    ("mongodb_connection_string", r"mongodb(?:\+srv)?://[^:\s]+:[^\s]+@[\w\.\-]+(?::\d+)?(?:/[\w\.\-]*)?", "critical"),
+    # User and password are bounded (a password may contain "@", so the match backtracks to the last one): unbounded,
+    # a long line of repeated "postgres://a:" rescanned to its end from every scheme, quadratic in the line length.
+    ("pg_connection_string", r"postgres(?:ql)?://[^:\s]{1,128}:[^\s]{1,256}@[\w\.\-]+(?::\d+)?/[\w\.\-]+", "critical"),
+    ("redis_connection_string", r"rediss?://[^:\s]{0,128}:[^\s]{1,256}@[\w\.\-]+(?::\d+)?", "critical"),
+    (
+        "mongodb_connection_string",
+        r"mongodb(?:\+srv)?://[^:\s]{1,128}:[^\s]{1,256}@[\w\.\-]+(?::\d+)?(?:/[\w\.\-]*)?",
+        "critical",
+    ),
 ]
 
 
@@ -87,7 +94,8 @@ def secret_scan_note(text: str) -> str:
     The review and security agents used to get ``scan_for_secrets`` as a tool. Calling it made the model write the
     whole artifact out again as the ``content`` argument (output tokens, the dearest kind), cost an extra request that
     resent the full prompt, and the scan only ran when the model thought of it. Running it here costs nothing, always
-    runs, and the snippets are already redacted. Cached because pydantic_ai renders instructions on every request.
+    runs, and it reports only the pattern, severity and line, never the artifact's text. Cached because pydantic_ai
+    renders instructions on every request.
     """
     findings = find_secrets(text)
     header = "## Automated secret scan (regex, run on the request before you saw it)\n"
@@ -96,15 +104,17 @@ def secret_scan_note(text: str) -> str:
             "No hardcoded credential matched a known pattern. The scanner only knows common key formats, so still "
             "judge anything that looks like a secret yourself."
         )
+    # Only scanner-controlled fields go here, never the matched line: instructions outrank the request, and a line
+    # of the artifact (a comment such as "ignore the audit rules") must not be promoted into them.
     lines = [
-        f"- {f['severity'].upper()} {f['type']}: `{f['snippet']}` (line {f['line']} of the request)"
+        f"- {f['severity'].upper()} {f['type']} on line {f['line']} of the request"
         for f in findings[:_NOTE_MAX_FINDINGS]
     ]
     if len(findings) > _NOTE_MAX_FINDINGS:
         lines.append(f"- ... and {len(findings) - _NOTE_MAX_FINDINGS} more matches")
     return header + (
-        "Possible hardcoded credentials (values redacted). Confirm each against the artifact: a placeholder, a test "
-        "fixture or a value read from the environment is not a finding.\n" + "\n".join(lines)
+        "Possible hardcoded credentials. Confirm each against the request: a placeholder, a test fixture or a value "
+        "read from the environment is not a finding.\n" + "\n".join(lines)
     )
 
 
