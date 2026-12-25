@@ -463,7 +463,7 @@ tests:
         value: |
           const r = JSON.parse(output);
           const text = r.feedback.join(" ");
-          return r.passed === true && !/interface\{\}|sentinel/.test(text);
+          return r.passed === true && !/interface\{\}|sentinel/i.test(text);
 
   - description: backend - a story yields a compiling-looking hexagonal Go service with no placeholders
     providers: [backend]
