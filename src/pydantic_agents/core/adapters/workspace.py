@@ -139,8 +139,11 @@ class WorkspaceContext:
 
 
 def _within_budget(blocks: list[tuple[str, str, int]], budget: int) -> str:
-    """Join the texts of ``(name, text, heading_length)`` blocks with blank lines, cutting at ``budget`` characters. Past the cut, a
-    marker names every block not shown; a block counts as shown only if some of it beyond its heading lines fits."""
+    """Join the texts of ``(name, text, heading_length)`` blocks with blank lines, cutting at ``budget`` characters.
+
+    Past the cut, a marker names every block not shown. A block counts as shown only if some of it past its first
+    ``heading_length`` characters fits, so a cut inside a heading never passes as content.
+    """
     texts = [text for _, text, _ in blocks]
     joined = "\n\n".join(texts)
     if budget <= 0 or len(joined) <= budget:
