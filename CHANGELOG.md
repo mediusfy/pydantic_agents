@@ -14,6 +14,8 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- CI runs the test suite in parallel with `pytest-xdist` (`-n auto`, new `dev` dependency); `make test` does the same
+  (`PYTEST_PARALLEL=` for a serial run). About 35s to 20s locally on 4 CPUs.
 - Add comment-only PR Pipeline reviews through the pinned organization wrapper; keep existing CI and deterministic checks.
 - Per-request message-history cap (`core/history_cap.py`, `AGENT_REQUEST_TOKEN_BUDGET`, default `150,000` tokens): a
   history processor attached by `PydanticAIAgentProvider.run_agent` shrinks the oldest (then, last resort, newest) tool
@@ -192,6 +194,11 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- CI cancels a PR's in-progress `CI` and `Changelog` runs when a newer commit is pushed, and every CI job has a timeout.
+- `image-smoke` skips its build on a PR that changes none of `Dockerfile`, `requirements.lock`, `pyproject.toml`,
+  `README.md` or `src/`; on main it still always runs.
+- `docker.yml` builds the arm64 image on a native `ubuntu-24.04-arm` runner instead of under QEMU on x86 (a rebuild of
+  the dependency layer took ~14 minutes there).
 - The existing-code pipeline's two gate-outcome handlers (`_apply_quality_gate_outcome`, `_apply_review_outcome` in
   `core/existing_code_handler.py`) now share one `_apply_gate_outcome` helper that does the exception check, duration
   handling and stage-event recording once, with each gate supplying only its result-field assignment and verdict. No
@@ -346,6 +353,10 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `redact_secrets` no longer takes quadratic time on long text without whitespace: the DSN pattern rescanned every long
+  word to its end, so redacting a 100k-character prompt took ~10s (now ~1ms). It now starts only where a run of scheme
+  characters begins and scans it once (possessive quantifiers), and redacts exactly what the old pattern did.
+- Two tests that passed only when an earlier test had registered the agents now register them themselves.
 - `platform_metrics` stored 0 input, output and cached tokens (and $0 cost) for every run on a reasoning model since late
   November: pydantic-ai 1.61 drops a response's whole usage when genai-prices returns a field it does not know, and
   genai-prices 0.1.x returns `output_reasoning_tokens` for GLM 5.3 behind `deepseek-v4-pro`. `genai-prices` is now

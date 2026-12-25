@@ -12,7 +12,7 @@ A Python package of [pydantic_ai](https://ai.pydantic.dev/) agents (SDLC roles s
 make install          # uv sync --extra dev --extra vector
 make lint             # ruff check src tests scripts
 make typecheck        # mypy src
-make test             # pytest tests -q (make test-unit / make test-integration for one level)
+make test             # pytest tests -q -n auto, in parallel (make test-unit / make test-integration for one level)
 make cov              # tests with a coverage report
 make smoke            # import the MCP server and count its tools (same as the CI smoke job)
 make smoke-deploy     # after a deploy: real run_review / run_security / run_crypto_oracle calls via the MCP endpoint
