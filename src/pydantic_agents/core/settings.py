@@ -60,7 +60,8 @@ class Settings(BaseSettings):
     litellm_virtual_key: str | None = None
     litellm_master_key: str | None = None
     litellm_env: str = "local"
-    litellm_cloud_url: str = "https://litellm-proxy.run.app"
+    # Required when LITELLM_ENV=cloud and no LITELLM_BASE_URL is set; there is no default to guess at.
+    litellm_cloud_url: str = ""
     logfire_token: str | None = None
     logfire_api_key: str | None = None
 

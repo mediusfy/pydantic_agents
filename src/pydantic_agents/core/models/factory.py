@@ -81,6 +81,11 @@ def _litellm_connection(model_spec: str) -> tuple[str, str]:
         env_mode = os.environ.get("LITELLM_ENV") or settings.litellm_env or "local"
         if env_mode.lower() == "cloud":
             base_url = os.environ.get("LITELLM_CLOUD_URL") or settings.litellm_cloud_url
+            if not base_url:
+                # The old default (a made-up *.run.app host) sent every request, with the key, to a guessed address.
+                raise ConfigurationError(
+                    f"LITELLM_ENV=cloud but neither LITELLM_BASE_URL nor LITELLM_CLOUD_URL is set for '{model_spec}'."
+                )
         else:
             base_url = "http://localhost:4000"
     if not base_url.endswith("/v1"):

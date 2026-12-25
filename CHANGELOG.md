@@ -376,6 +376,9 @@ fresh **Unreleased** section above it.
 - Agent runs started by the pipeline stages (which call `PydanticAIAgentProvider.run_agent` directly, not
   `registry.run`) had no per-run child semaphore, so their delegation fan-out was unbounded: the children run under the
   parent's LLM permit. The provider now sets one (`MAX_CONCURRENT_CHILD_DELEGATIONS`) when the run has none.
+- `LITELLM_ENV=cloud` with no `LITELLM_BASE_URL` or `LITELLM_CLOUD_URL` sent requests, and the key, to a made-up
+  default host (`https://litellm-proxy.run.app`); `LITELLM_CLOUD_URL` now defaults to empty and model creation raises
+  `ConfigurationError` instead. `.gitignore` covers the temporary files a failed `make lock-check` leaves.
 - Shared tools without a docstring (`scan_for_secrets`, the `validate_*` tools, `parse_go_ast`, the package-version
   checks) reached the model with an empty description; `apply_tools` now passes the registered description.
 - The pipeline's advisory stage judged the CTO against a hard-coded org context and the implementation stage built
