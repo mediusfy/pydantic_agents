@@ -4,14 +4,21 @@ on:
   push:
     branches: [main]
 
+# Pushes to main queue behind the build in progress instead of running side by side.
+concurrency:
+  group: docker-image
+  cancel-in-progress: false
+
 jobs:
   build-and-push:
-    runs-on: ubuntu-latest
+    # Native arm64 runner: the image is linux/arm64 only, and building it under QEMU emulation on an
+    # x86 runner took ~14 minutes whenever the dependency layer was rebuilt.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:

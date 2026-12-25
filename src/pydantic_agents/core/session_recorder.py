@@ -59,7 +59,9 @@ _SECRET_REGEXES: tuple[re.Pattern[str], ...] = tuple(
         ),
     )
 )
-_URL_CRED_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^:/\s@]+:[^@\s]+@")
+# The scheme is capped at 32 characters: unbounded, every long word was rescanned to its end (quadratic time on
+# minified or base64 text). A longer run before "://" still matches, just starting later, so credentials are redacted.
+_URL_CRED_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]{0,31}://)[^:/\s@]+:[^@\s]+@")
 
 
 def redact_secrets(value: Any) -> Any:
