@@ -24,6 +24,7 @@ from typing import Any
 
 import logfire
 
+from pydantic_agents.core.settings import settings
 from pydantic_agents.core.vector_db import DomainFilter, vector_db
 
 logger = logging.getLogger(__name__)
@@ -118,8 +119,15 @@ async def retrieve_context(
     filters = DEFAULT_DOMAIN_FILTERS if domain_filters is None else domain_filters
     with logfire.span("context_engine.retrieve", domains=domains, agent_name=agent_name, _level="debug"):
         # One embedding of the request, the domains searched concurrently.
+        # The relevance floor (RETRIEVAL_MAX_DISTANCE) applies here, to what is put in front of an agent, and not to
+        # vector_db searches in general.
         outcomes = await vector_db.async_search_domains(
-            domains, request[:MAX_QUERY_CHARS], top_k, project, domain_filters=filters
+            domains,
+            request[:MAX_QUERY_CHARS],
+            top_k,
+            project,
+            domain_filters=filters,
+            max_distance=settings.retrieval_max_distance,
         )
     per_domain: list[list[str]] = []
     for domain, outcome in zip(domains, outcomes, strict=True):

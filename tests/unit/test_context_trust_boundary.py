@@ -18,16 +18,6 @@ import pytest
 from pydantic_agents.core import vector_db as vdb
 from pydantic_agents.core.context_engine import AGENT_CONTEXT_DOMAINS, retrieve_context
 
-
-@pytest.fixture(autouse=True)
-def _no_relevance_floor(monkeypatch):
-    """These tests pin the metadata-filter SQL; the relevance floor adds a clause of its own, tested in
-    test_hybrid_retrieval.py."""
-    from pydantic_agents.core.settings import settings
-
-    monkeypatch.setattr(settings, "retrieval_max_distance", 0)
-
-
 # The three quality gates that must never be fed an unapproved proposal.
 GATE_AGENTS = ("security", "review", "quality_gate")
 
@@ -202,7 +192,9 @@ def test_search_domains_applies_the_filter_to_the_right_collection():
     with ExitStack() as stack:
         for patcher in _stubbed_store(pool):
             stack.enter_context(patcher)
-        asyncio.run(vdb.vector_db._search_domains(["adrs", "architecture"], "q", 3, None, DEFAULT_DOMAIN_FILTERS))
+        asyncio.run(
+            vdb.vector_db._search_domains(["adrs", "architecture"], "q", 3, None, DEFAULT_DOMAIN_FILTERS)
+        )
 
     adrs = [(sql, args) for sql, args in pool.calls if "v_adrs" in sql]
     architecture = [(sql, args) for sql, args in pool.calls if "v_architecture" in sql]

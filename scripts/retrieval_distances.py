@@ -20,13 +20,14 @@ from pydantic_agents.core.settings import settings
 DEFAULT_COLLECTIONS = ("adrs", "architecture", "conventions", "project")
 
 
-async def nearest(collection: str, embedding: list[float], top: int) -> list[tuple[float, str]]:
+async def nearest(collection: str, embedding: list[float], top: int) -> list[tuple[float, str]] | None:
+    """The ``top`` nearest rows by cosine distance, or None when the collection's table does not exist."""
     vdb._validate_collection_name(collection)
     pool = await vdb._get_pool()
     async with pool.acquire() as conn:
         exists = await conn.fetchval("SELECT to_regclass($1) IS NOT NULL", f"v_{collection}")
         if not exists:
-            return []
+            return None
         rows = await conn.fetch(
             f"SELECT embedding <=> $1::vector AS distance, content FROM v_{collection} ORDER BY 1 LIMIT $2",
             vdb._vector_literal(embedding),
@@ -49,8 +50,8 @@ async def main(queries: list[str], collections: list[str], top: int) -> None:
         print(f"\nquery: {query!r}")
         for collection in collections:
             rows = await nearest(collection, embedding, top)
-            print(f" {collection}: {'no table' if not rows else ''}")
-            for distance, content in rows:
+            print(f" {collection}: {'no table' if rows is None else 'empty' if not rows else ''}")
+            for distance, content in rows or []:
                 print(render(distance, content, floor))
 
 

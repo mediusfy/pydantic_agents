@@ -208,7 +208,7 @@ class TestRetrieveContext:
     async def test_the_project_and_a_capped_query_reach_the_store(self, monkeypatch):
         calls = []
 
-        async def search_domains(domains, query, n_results=3, project=None, domain_filters=None):
+        async def search_domains(domains, query, n_results=3, project=None, domain_filters=None, max_distance=0.0):
             calls.append((list(domains), len(query), n_results, project, domain_filters))
             return [[f"{d} snippet"] for d in domains]
 

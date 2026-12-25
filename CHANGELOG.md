@@ -15,8 +15,9 @@ fresh **Unreleased** section above it.
 
 ### Added
 - `RETRIEVAL_MAX_DISTANCE` (default `0.85`): a cosine-distance floor on context retrieval. Every agent run used to get
-  the top three snippets however unrelated, because the full-text half ORs the query's words; both candidate queries now
-  drop rows further than the floor from the query. `scripts/retrieval_distances.py` prints real distances to tune it.
+  the top three snippets however unrelated, because the full-text half ORs the query's words; for agent context
+  (`retrieve_context`) both candidate queries now drop rows further than the floor from the query. Other searches, such
+  as the memory bridge listing `activity_logs` with an empty query, are not filtered. `scripts/retrieval_distances.py` prints real distances to tune it.
 - CI runs the test suite in parallel with `pytest-xdist` (`-n auto`, new `dev` dependency); `make test` does the same
   (`PYTEST_PARALLEL=` for a serial run). About 35s to 20s locally on 4 CPUs.
 - Add comment-only PR Pipeline reviews through the pinned organization wrapper; keep existing CI and deterministic checks.

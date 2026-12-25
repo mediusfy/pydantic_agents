@@ -511,8 +511,13 @@ class VectorDBManager:
         filters: dict[str, str | None] | None = None,
         exclude: Mapping[str, str] | None = None,
         embedding: list[float] | None = None,
+        max_distance: float = 0.0,
     ) -> list[str]:
         """``embedding`` is the query's vector when the caller already computed it (``_search_domains``).
+
+        ``max_distance`` > 0 drops rows whose cosine distance to the query is above it, from both candidate lists.
+        Off by default: only agent context retrieval (``context_engine.retrieve_context``) asks for a relevance
+        floor; callers that enumerate a collection with an empty query (the memory bridge) must see every row.
 
         ``exclude`` drops rows whose metadata value equals the given one, keeping rows that lack the key — the
         trust boundary the ``adrs`` collection needs (see ``DomainFilter``).
@@ -553,7 +558,6 @@ class VectorDBManager:
             limit = max(20, 4 * n_results) if hybrid else n_results
             # The relevance floor applies to both candidate lists. The text query does not otherwise read the vector,
             # so it gets the query vector as one more parameter; the vector query compares against its own $1.
-            max_distance = settings.retrieval_max_distance
             text_clauses = list(clauses)
             text_params: list[Any] = list(params)
             vector_params: list[Any] = list(params)
@@ -615,6 +619,7 @@ class VectorDBManager:
         n_results: int,
         project: str | None,
         domain_filters: Mapping[str, DomainFilter] | None = None,
+        max_distance: float = 0.0,
     ) -> list[list[str] | BaseException]:
         """Search several collections for one query: it is embedded once, and the collections are queried
         concurrently. A collection that fails yields its exception in its slot instead of failing the others.
@@ -649,6 +654,7 @@ class VectorDBManager:
                     filters=dict(spec.match) or None,
                     exclude=dict(spec.exclude) or None,
                     embedding=embedding,
+                    max_distance=max_distance,
                 )
             )
         return await asyncio.gather(*searches, return_exceptions=True)
@@ -660,9 +666,10 @@ class VectorDBManager:
         n_results: int = 3,
         project: str | None = None,
         domain_filters: Mapping[str, DomainFilter] | None = None,
+        max_distance: float = 0.0,
     ) -> list[list[str] | BaseException]:
         """``_search`` over several collections with one query embedding (see ``_search_domains``)."""
-        return await _bridge(self._search_domains(collections, query, n_results, project, domain_filters))
+        return await _bridge(self._search_domains(collections, query, n_results, project, domain_filters, max_distance))
 
     async def async_search(
         self,
