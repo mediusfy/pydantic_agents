@@ -89,9 +89,8 @@ jobs:
   image-smoke:
     # Builds the real production image (linux/arm64, natively) without pushing, so a broken
     # Dockerfile/lockfile or a bloated dependency set fails the PR instead of the post-merge push.
-    # PRs only: on main, docker.yml builds and pushes the same image. Not a required check, so the
-    # steps below are skipped (and the job passes) when the PR changes nothing that goes into the image.
-    if: github.event_name == 'pull_request'
+    # Not a required check: on a PR, the steps below are skipped (and the job passes) when the PR changes
+    # nothing that goes into the image. On main it always runs, to check the revision docker.yml publishes.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -105,6 +104,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          if [ -z "$BASE_SHA" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git fetch -q --depth=1 origin "$BASE_SHA"
           if git diff --quiet "$BASE_SHA" HEAD -- Dockerfile requirements.lock pyproject.toml README.md src; then
             echo "No image input changed; skipping the image build."

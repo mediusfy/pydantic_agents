@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
 
-# Pushes to main queue behind the build in progress instead of running side by side.
-concurrency:
-  group: docker-image
-  cancel-in-progress: false
-
 jobs:
   build-and-push:
     # Native arm64 runner: the image is linux/arm64 only, and building it under QEMU emulation on an

@@ -195,10 +195,10 @@ fresh **Unreleased** section above it.
 
 ### Changed
 - CI cancels a PR's in-progress `CI` and `Changelog` runs when a newer commit is pushed, and every CI job has a timeout.
-- `image-smoke` runs on PRs only (on main `docker.yml` builds the same image) and skips its build when the PR changes
-  none of `Dockerfile`, `requirements.lock`, `pyproject.toml`, `README.md` or `src/`.
+- `image-smoke` skips its build on a PR that changes none of `Dockerfile`, `requirements.lock`, `pyproject.toml`,
+  `README.md` or `src/`; on main it still always runs.
 - `docker.yml` builds the arm64 image on a native `ubuntu-24.04-arm` runner instead of under QEMU on x86 (a rebuild of
-  the dependency layer took ~14 minutes there), and pushes to main queue instead of building side by side.
+  the dependency layer took ~14 minutes there).
 - The existing-code pipeline's two gate-outcome handlers (`_apply_quality_gate_outcome`, `_apply_review_outcome` in
   `core/existing_code_handler.py`) now share one `_apply_gate_outcome` helper that does the exception check, duration
   handling and stage-event recording once, with each gate supplying only its result-field assignment and verdict. No
