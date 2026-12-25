@@ -4,7 +4,7 @@ The agents act on text from MCP callers, web pages and a vector store, and some 
 
 ## Untrusted input
 
-- MCP tool arguments, fetched web pages and search results (`tools/web_fetch.py`, and the DuckDuckGo search in `tools/travel_finance.py` and `tools/langchain_bridge.py`), retrieved vector-store snippets and generated artifacts are all model-visible text that can carry prompt injection. Nothing in this repo tags or neutralises it yet; do not add a path that treats such text as instructions to the pipeline itself.
+- MCP tool arguments, fetched web pages and search results (`tools/web_fetch.py`, and the DuckDuckGo search in `tools/web_search.py`), retrieved vector-store snippets and generated artifacts are all model-visible text that can carry prompt injection. Nothing in this repo tags or neutralises it yet; do not add a path that treats such text as instructions to the pipeline itself.
 - Retrieved context is prepended to every MCP agent request (`mcp_server.run_agent_by_name`), so whatever `seed_project_context`, `save_adr` or `scripts/seed_projects.py` writes into the store reaches every later call.
 
 ## Filesystem and processes

@@ -695,6 +695,11 @@ fresh **Unreleased** section above it.
   created per embedding call (its tests patch the class, and a shared client needs lifecycle handling).
 
 ### Removed
+- Dead code left by the agents retired in #84: `tools/market_tools.py` (stock and price data), the news and weather
+  tools, `models/analysis.py` and `models/personal.py` (no importer), and `tools/langchain_bridge.py`, which registered
+  nothing in the image (its `ddgs`, `wikipedia` and `arxiv` packages are not installed). `tools/travel_finance.py` is
+  now `tools/web_search.py` (web search and the current time). The `yfinance` dependency is now unused; drop it the next
+  time the lockfiles are regenerated (`make lock` needs the PyTorch index).
 - Eval cases and providers for the agents retired in #84 (`crypto_oracle`, `market_shark`, `price_analyst`,
   `holiday_planner`, `accountant`, `critic`), and the `run_crypto_oracle` check in `make smoke-deploy`, which failed on
   every run because the endpoint no longer exposes that tool.

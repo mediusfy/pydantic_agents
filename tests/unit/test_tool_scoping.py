@@ -18,6 +18,12 @@ def test_no_sdlc_agent_gets_market_news_or_weather_tools(agent_name):
     assert not names & _RETIRED_AGENT_TOOLS
 
 
+def test_the_retired_personal_agent_tools_are_gone():
+    from pydantic_agents.core.tools.registry import tool_registry
+
+    assert not set(tool_registry) & _RETIRED_AGENT_TOOLS
+
+
 async def _tools_sent(tmp_path, monkeypatch) -> set[str]:
     monkeypatch.setenv("ORCHESTRATION_CODEBASE_ROOT", str(tmp_path))
     seen: set[str] = set()
