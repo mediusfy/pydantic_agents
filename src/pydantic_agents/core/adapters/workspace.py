@@ -146,11 +146,11 @@ def _within_budget(blocks: list[str], budget: int) -> str:
         if len(block) <= room:
             kept.append(block)
             continue
-        # A block cut to nothing is left out, so it is named with the rest rather than silently dropped.
-        first_left_out = index + 1 if room > 0 else index
-        if room > 0:
-            kept.append(block[:room].rstrip())
-        left_out = [_block_title(b) for b in blocks[first_left_out:]]
+        # A block cut to nothing (no room, or only whitespace fits) is named with the rest, not silently dropped.
+        cut = block[:room].rstrip() if room > 0 else ""
+        if cut:
+            kept.append(cut)
+        left_out = [_block_title(b) for b in blocks[index + 1 if cut else index :]]
         marker = f"[Guidelines truncated at {budget} characters"
         marker += f"; also not shown: {', '.join(left_out)}]" if left_out else "]"
         kept.append(marker)

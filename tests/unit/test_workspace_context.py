@@ -213,3 +213,11 @@ def test_a_block_with_no_room_left_is_named_not_dropped():
     assert out.startswith("### A\naaaa")
     assert "bbbb" not in out
     assert "also not shown: B, C]" in out
+
+
+def test_a_partly_cut_block_is_not_named_again():
+    from pydantic_agents.core.adapters.workspace import _within_budget
+
+    out = _within_budget(["### A\naaaa", "### B\nbbbbbbbb", "### C\ncccc"], 20)
+    assert "### B\nb" in out
+    assert out.endswith("also not shown: C]")
