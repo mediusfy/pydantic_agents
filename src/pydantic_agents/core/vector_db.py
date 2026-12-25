@@ -44,6 +44,7 @@ import os
 import re
 import threading
 import weakref
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -187,6 +188,27 @@ async def _embed_texts(texts: list[str]) -> list[list[float]]:
     if settings.embedding_provider == "litellm":
         return await _litellm_embed(texts)
     return await asyncio.to_thread(lambda: [_to_embedding(text) for text in texts])
+
+
+# Query embeddings are reused across calls: the advisory stage retrieves for the CTO and the UX agent with the same
+# story text, and a retried or repeated request embeds the same prompt again. Keyed by a SHA-256 of
+# (provider, model, text) so the cache never holds request text; bounded, least recently used out first.
+_QUERY_EMBEDDING_CACHE_SIZE = 128
+_query_embeddings: OrderedDict[str, list[float]] = OrderedDict()
+
+
+async def _embed_query(query: str) -> list[float]:
+    """The embedding of one search query, from the cache when the same text was embedded recently."""
+    key = hashlib.sha256(f"{settings.embedding_provider}\0{settings.embedding_model}\0{query}".encode()).hexdigest()
+    cached = _query_embeddings.get(key)
+    if cached is not None:
+        _query_embeddings.move_to_end(key)
+        return cached
+    (embedding,) = await _embed_texts([query])
+    _query_embeddings[key] = embedding
+    while len(_query_embeddings) > _QUERY_EMBEDDING_CACHE_SIZE:
+        _query_embeddings.popitem(last=False)
+    return embedding
 
 
 def _vector_literal(embedding: list[float]) -> str:
@@ -535,7 +557,7 @@ class VectorDBManager:
             _require_vector_deps()
             await _ensure_table(collection_name)
             if embedding is None:
-                (embedding,) = await _embed_texts([query])
+                embedding = await _embed_query(query)
             embedding_str = _vector_literal(embedding)
             pool = await _get_pool()
             # Both candidate queries take ($1 = query vector / query text, $2 = LIMIT, $3.. = metadata values),
@@ -635,7 +657,7 @@ class VectorDBManager:
             # once, and the (local) embedding model is never loaded. Embedding first made every retrieval without a
             # database load or download the model, which hung CI.
             await asyncio.gather(*(_ensure_table(c) for c in collections))
-            (embedding,) = await _embed_texts([query])
+            embedding = await _embed_query(query)
         except OrgitrationDependencyError as exc:
             logger.warning("Vector DB search called but vector dependencies are not installed: %s", exc)
             return [[] for _ in collections]
