@@ -59,9 +59,11 @@ _SECRET_REGEXES: tuple[re.Pattern[str], ...] = tuple(
         ),
     )
 )
-# The scheme is capped at 32 characters: unbounded, every long word was rescanned to its end (quadratic time on
-# minified or base64 text). A longer run before "://" still matches, just starting later, so credentials are redacted.
-_URL_CRED_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]{0,31}://)[^:/\s@]+:[^@\s]+@")
+# Matches only where a run of scheme characters begins, and its quantifiers are possessive, so each run is scanned once.
+# `[a-zA-Z][a-zA-Z0-9+.-]*://` tried every position of a long word and rescanned it to its end (quadratic time on
+# minified or base64 text). Group 1 keeps any non-letters that lead the run; the scheme starts at its first letter,
+# where the leftmost match of the old pattern started, so the same text is redacted.
+_URL_CRED_RE = re.compile(r"(?<![a-zA-Z0-9+.-])([0-9+.-]*+)([a-zA-Z][a-zA-Z0-9+.-]*+://)[^:/\s@]+:[^@\s]+@")
 
 
 def redact_secrets(value: Any) -> Any:
@@ -72,7 +74,7 @@ def redact_secrets(value: Any) -> Any:
     not guaranteed clean; keep ``SESSION_TRACE_ENABLED`` off where traces could leave the pod.
     """
     if isinstance(value, str):
-        scrubbed = _URL_CRED_RE.sub(r"\1[REDACTED]@", value)
+        scrubbed = _URL_CRED_RE.sub(r"\1\2[REDACTED]@", value)
         for regex in _SECRET_REGEXES:
             scrubbed = regex.sub("[REDACTED]", scrubbed)
         return scrubbed

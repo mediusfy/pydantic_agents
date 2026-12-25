@@ -353,8 +353,9 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
-- `redact_secrets` no longer takes quadratic time on long text without whitespace: the DSN pattern's unbounded scheme
-  prefix rescanned every long word to its end, so redacting a 100k-character prompt took ~10s (now ~20ms).
+- `redact_secrets` no longer takes quadratic time on long text without whitespace: the DSN pattern rescanned every long
+  word to its end, so redacting a 100k-character prompt took ~10s (now ~1ms). It now starts only where a run of scheme
+  characters begins and scans it once (possessive quantifiers), and redacts exactly what the old pattern did.
 - Two tests that passed only when an earlier test had registered the agents now register them themselves.
 - `platform_metrics` stored 0 input, output and cached tokens (and $0 cost) for every run on a reasoning model since late
   November: pydantic-ai 1.61 drops a response's whole usage when genai-prices returns a field it does not know, and

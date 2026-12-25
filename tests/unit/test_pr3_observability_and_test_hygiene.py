@@ -127,12 +127,26 @@ def test_redact_secrets_is_linear_on_long_runs_without_whitespace():
     started = time.perf_counter()
     redact_secrets("x" * 100_000)
     redact_secrets("aB3" * 33_000)
+    redact_secrets("a1" * 50_000)
     assert time.perf_counter() - started < 1.0
-    # A long run of scheme characters before the DSN still has its credentials redacted.
-    text = "y" * 50 + "postgres://admin:" + "Hunter2" + "@db:5432/x and +redis://u:" + "pw9" + "@cache"
-    scrubbed = redact_secrets(text)
-    assert "Hunter2" not in scrubbed and "pw9" not in scrubbed
-    assert scrubbed.count("[REDACTED]@") == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("y" * 50 + "postgres://admin:" + "Hunter2" + "@db/x", "y" * 50 + "postgres://[REDACTED]@db/x"),
+        ("+redis://u:" + "pw9" + "@cache", "+redis://[REDACTED]@cache"),
+        ("custom" + "1" * 40 + "://alice:" + "pass1" + "@db", "custom" + "1" * 40 + "://[REDACTED]@db"),
+        ("9.x+db://bob:" + "pass2" + "@h", "9.x+db://[REDACTED]@h"),
+        ("1111://ab://u:" + "pass3" + "@h", "1111://ab://[REDACTED]@h"),
+        ("1111://u:" + "pass4" + "@h", "1111://u:" + "pass4" + "@h"),  # a scheme starts with a letter
+    ],
+)
+def test_redact_secrets_redacts_url_credentials_like_the_unbounded_pattern(text, expected):
+    import re
+
+    unbounded = re.sub(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^:/\s@]+:[^@\s]+@", r"\1[REDACTED]@", text)
+    assert redact_secrets(text) == expected == unbounded
 
 
 @pytest.mark.asyncio
