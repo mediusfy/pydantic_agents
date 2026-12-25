@@ -478,8 +478,14 @@ class VectorDBManager:
         documents: list[str],
         metadatas: list[dict],
         ids: list[str],
+        replace_set: tuple[str, str] | None = None,
     ):
+        """Upsert ``documents``. With ``replace_set=(key, value)``, first delete, in the same transaction, every row
+        whose id is ``value`` or whose ``metadata[key]`` is ``value``: a document re-saved with fewer chunks then
+        leaves no stale chunks behind."""
         _validate_collection_name(collection_name)
+        if replace_set is not None and not _METADATA_KEY.fullmatch(replace_set[0]):
+            raise ValueError(f"Invalid metadata key: {replace_set[0]!r}")
         try:
             _require_vector_deps()
             await _ensure_table(collection_name)
@@ -491,6 +497,12 @@ class VectorDBManager:
             ]
             # One transaction and one round trip: a failure part-way no longer leaves half a document set behind.
             async with pool.acquire() as conn, conn.transaction():
+                if replace_set is not None:
+                    key, value = replace_set
+                    await conn.execute(
+                        f"DELETE FROM v_{collection_name} WHERE id = $1 OR metadata->>'{key}' = $1",
+                        value,
+                    )
                 await conn.executemany(
                     f"""
                     INSERT INTO v_{collection_name} (id, metadata, embedding, content)
@@ -514,6 +526,20 @@ class VectorDBManager:
     ):
         """Synchronous convenience wrapper (avoids event-loop deadlock)."""
         return self._run_sync(self._add_documents(collection_name, documents, metadatas, ids))
+
+    def replace_document_set(
+        self,
+        collection_name: str,
+        set_key: str,
+        set_value: str,
+        documents: list[str],
+        metadatas: list[dict],
+        ids: list[str],
+    ):
+        """Replace every row of one document set (id or ``metadata[set_key]`` equal to ``set_value``) atomically."""
+        return self._run_sync(
+            self._add_documents(collection_name, documents, metadatas, ids, replace_set=(set_key, set_value))
+        )
 
     async def async_add_documents(
         self,

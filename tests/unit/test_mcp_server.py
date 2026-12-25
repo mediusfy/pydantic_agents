@@ -147,7 +147,7 @@ async def test_approve_cto_gate_saves_the_adr_when_content_is_given(waiting_proj
         mock_write.return_value.name = f".cto_approved.{waiting_proj_run}"
         result = await approve_cto_gate("proj", approved=True, adr_id="0002", adr_content="# Decision")
 
-    mock_save.assert_called_once_with("0002", "# Decision")
+    mock_save.assert_called_once_with("0002", "# Decision", "proj")
     mock_write.assert_called_once_with("proj", True, run_id=waiting_proj_run, adr_id="0002")
     assert "approved" in result
     assert "ADR 0002 saved" in result
@@ -191,7 +191,7 @@ async def test_approve_cto_gate_reports_a_save_adr_failure_without_approving(wai
 
     assert result.startswith("ERROR")
     assert "save_adr failed" in result
-    mock_save.assert_called_once_with("0002", "# Decision")
+    mock_save.assert_called_once_with("0002", "# Decision", "proj")
     mock_write.assert_not_called()
     assert "approved" in result
 
@@ -215,3 +215,27 @@ def test_an_empty_list_result_is_explained_and_everything_else_is_unchanged(outp
     assert ("returned no results" in text) is is_explanation
     if not is_explanation:
         assert text == output if isinstance(output, str) else json.loads(text) == output
+
+
+def test_save_adr_chunks_tags_and_replaces_the_previous_version():
+    from pydantic_agents import mcp_server
+
+    content = "\n\n".join(f"Paragraph {i}: " + "x" * 400 for i in range(5))
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        out = mcp_server.save_adr("ADR-0007", content, "svc")
+
+    collection, key, value, chunks, metas, ids = mock_replace.call_args.args
+    assert (collection, key, value) == ("adrs", "adr_id", "ADR-0007")
+    assert len(chunks) > 1 and all(len(c) <= 900 for c in chunks)
+    assert ids == [f"ADR-0007#{i}" for i in range(len(chunks))]
+    assert all(m["project"] == "svc" and m["status"] == "accepted" and m["adr_id"] == "ADR-0007" for m in metas)
+    assert f"({len(chunks)} chunks)" in out
+
+
+def test_save_adr_rejects_a_bad_project_and_empty_content():
+    from pydantic_agents import mcp_server
+
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        assert mcp_server.save_adr("ADR-1", "body", "../x").startswith("ERROR")
+        assert mcp_server.save_adr("ADR-1", "   ").startswith("ERROR")
+    mock_replace.assert_not_called()

@@ -389,6 +389,11 @@ fresh **Unreleased** section above it.
   `attempt` one higher than the stored row's (`resume_pipeline_run` claims the next one), and `run_store.save_run`
   refuses a write from an older attempt and logs it, so a task that outlived a resume elsewhere cannot put a stale
   `running` or `failed` back over the resumed run (ADR 0002, AP-108).
+- `save_adr` (and `approve_cto_gate` with `adr_content`) stored an ADR as one unchunked row with no project and no
+  status: the embedding model only sees about the first 1 KB, so a long ADR was found by its opening alone, and
+  project-scoped retrieval never returned it. It is now chunked like seeded files, tagged `status: accepted` and
+  with the project (`approve_cto_gate` passes its `project_name`), and a re-save replaces every chunk the ADR had
+  in one transaction (`vector_db.replace_document_set`) instead of leaving stale ones (ADR 0002, AP-102/AP-104).
 - Agent runs started by the pipeline stages (which call `PydanticAIAgentProvider.run_agent` directly, not
   `registry.run`) had no per-run child semaphore, so their delegation fan-out was unbounded: the children run under the
   parent's LLM permit. The provider now sets one (`MAX_CONCURRENT_CHILD_DELEGATIONS`) when the run has none.

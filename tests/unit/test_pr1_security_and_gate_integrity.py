@@ -372,10 +372,10 @@ async def test_approve_cto_gate_validates_project_and_run_state(monkeypatch, tmp
 async def test_admin_threaded_save_adr_tool_runs_off_event_loop():
     tool = mcp_server.mcp_admin._tool_manager.get_tool("save_adr")
     assert tool is not None
-    with patch.object(mcp_server.vector_db, "add_documents") as mock_add:
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
         out = await tool.fn("ADR-0099", "# Decision body")
-    assert out == "Saved ADR ADR-0099 successfully."
-    mock_add.assert_called_once()
+    assert out == "Saved ADR ADR-0099 successfully (1 chunk)."
+    mock_replace.assert_called_once()
 
 
 # ── 3. cto_prompt & @cto_agent.output_validator (ModelRetry on missing adr_id) ─

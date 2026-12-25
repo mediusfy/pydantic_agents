@@ -573,3 +573,37 @@ async def test_a_failed_embedding_is_not_cached(monkeypatch):
     with pytest.raises(RuntimeError):
         await vdb._embed_query("q")
     assert not vdb._query_embeddings
+
+
+async def test_replacing_a_document_set_deletes_its_old_rows_in_the_same_transaction(monkeypatch):
+    conn = AsyncMock()
+    tx = AsyncMock()
+    conn.transaction = lambda: tx
+
+    class _Acquire:
+        async def __aenter__(self):
+            return conn
+
+        async def __aexit__(self, *_exc):
+            return False
+
+    pool = AsyncMock()
+    pool.acquire = lambda: _Acquire()
+    monkeypatch.setattr(vdb, "_require_vector_deps", lambda: None)
+    monkeypatch.setattr(vdb, "_ensure_table", AsyncMock())
+    monkeypatch.setattr(vdb, "_get_pool", AsyncMock(return_value=pool))
+    monkeypatch.setattr(vdb, "_embed_texts", AsyncMock(return_value=[[0.1], [0.2]]))
+
+    await vdb.vector_db._add_documents(
+        "adrs", ["a", "b"], [{"adr_id": "X"}, {"adr_id": "X"}], ["X#0", "X#1"], replace_set=("adr_id", "X")
+    )
+
+    delete_sql, value = conn.execute.await_args.args
+    assert delete_sql == "DELETE FROM v_adrs WHERE id = $1 OR metadata->>'adr_id' = $1"
+    assert value == "X"
+    assert len(conn.executemany.await_args.args[1]) == 2
+
+
+async def test_a_replace_key_that_is_not_an_identifier_is_refused():
+    with pytest.raises(ValueError, match="Invalid metadata key"):
+        await vdb.vector_db._add_documents("adrs", ["a"], [{}], ["X"], replace_set=("a' OR 1=1 --", "X"))
