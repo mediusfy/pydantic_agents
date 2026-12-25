@@ -79,3 +79,32 @@ async def test_web_search_runs_the_blocking_client_off_the_event_loop(monkeypatc
     assert seen["thread"] != loop_thread
     assert "URL: https://example.com" in out
     assert "about pydantic" in out
+
+
+async def test_web_search_retries_a_transient_failure(monkeypatch):
+    import sys
+    import types
+
+    from pydantic_agents.core.tools import web_search
+
+    calls = {"n": 0}
+
+    class FlakyDDGS:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def text(self, query, max_results):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise TimeoutError("rate limited")
+            return [{"title": "T", "href": "https://example.com", "body": "ok"}]
+
+    monkeypatch.setitem(sys.modules, "duckduckgo_search", types.SimpleNamespace(DDGS=FlakyDDGS))
+    monkeypatch.setattr(web_search._ddgs_text.retry, "sleep", lambda _s: None)
+    out = await web_search.search_duckduckgo(None, "q")
+
+    assert calls["n"] == 2
+    assert "URL: https://example.com" in out

@@ -16,18 +16,21 @@ def get_current_datetime(ctx: RunContext[Any]) -> str:
     return f"Current UTC Date and Time: {now.isoformat()}"
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10), reraise=True)
+def _ddgs_text(ddgs_cls: Any, query: str, max_results: int) -> list[dict[str, Any]]:
+    """The blocking DuckDuckGo call, retried on transient errors (rate limits, timeouts)."""
+    with ddgs_cls() as ddgs:
+        return list(ddgs.text(query, max_results=max_results))
+
+
 async def search_duckduckgo(ctx: RunContext[Any], query: str, max_results: int = 5) -> str:
     """Search the public web with DuckDuckGo (for documentation, release notes or current information)."""
     try:
+        # Imported outside the retried call: a missing package is not a transient error.
         from duckduckgo_search import DDGS
 
-        def _search() -> list[dict[str, Any]]:
-            with DDGS() as ddgs:
-                return list(ddgs.text(query, max_results=max_results))
-
-        # DDGS is synchronous network I/O: run it in a worker thread so it does not stall the event loop.
-        results = await asyncio.to_thread(_search)
+        # DDGS is synchronous network I/O: run it (and its retries) in a worker thread so the event loop keeps going.
+        results = await asyncio.to_thread(_ddgs_text, DDGS, query, max_results)
         if not results:
             return "No results found."
         return "\n\n".join(
