@@ -137,7 +137,7 @@ class WorkspaceContext:
 
 def _within_budget(blocks: list[tuple[str, str]], budget: int) -> str:
     """Join the texts of ``(name, text)`` blocks with blank lines, cutting at ``budget`` characters. Past the cut, a
-    marker names every block not shown; a block counts as shown only if some of it beyond its heading line fits."""
+    marker names every block not shown; a block counts as shown only if some of it beyond its heading lines fits."""
     texts = [text for _, text in blocks]
     joined = "\n\n".join(texts)
     if budget <= 0 or len(joined) <= budget:
@@ -149,7 +149,7 @@ def _within_budget(blocks: list[tuple[str, str]], budget: int) -> str:
             kept.append(text)
             continue
         cut = text[:room].rstrip() if room > 0 else ""
-        shown = "\n" in cut and bool(cut.split("\n", 1)[1].strip())
+        shown = _has_content(cut)
         if shown:
             kept.append(cut)
         left_out = [name for name, _ in blocks[index + 1 if shown else index :]]
@@ -158,6 +158,13 @@ def _within_budget(blocks: list[tuple[str, str]], budget: int) -> str:
         kept.append(marker)
         break
     return "\n\n".join(kept)
+
+
+def _has_content(cut: str) -> bool:
+    """Whether a cut guideline block holds more than its headings: the ``### file`` heading, and for the first ADR
+    the ``==== name ====`` line under the section heading. A cut inside either is no content."""
+    lines = cut.split("\n")[1:]  # the first line is always a heading
+    return any(line.strip() and not line.startswith("==== ") for line in lines)
 
 
 class ArtifactStorageAdapter:

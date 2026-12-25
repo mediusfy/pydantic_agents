@@ -259,3 +259,12 @@ def test_zero_disables_the_cap_even_for_large_guidelines(tmp_path, monkeypatch):
     ctx = _ctx(tmp_path)
     assert "x" * 30_000 in ctx.get_markdown_context()
     assert "truncated" not in ctx.get_markdown_context(max_chars=0)
+
+
+def test_the_first_adr_cut_inside_its_file_line_is_named(tmp_path):
+    adrs = tmp_path / "adrs"
+    adrs.mkdir()
+    (adrs / "0001.md").write_text("a" * 50)
+    # "### Architectural Decision Records (ADRs)\n" is 42 characters; 50 ends inside "==== 0001.md ====".
+    body = _ctx(tmp_path).get_markdown_context(max_chars=50)
+    assert body.endswith("also not shown: adrs/0001.md]")
