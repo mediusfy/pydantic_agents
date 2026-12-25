@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic_ai import Agent, RunContext
 
+from pydantic_agents.core.drafts import expand_drafts, save_draft
 from pydantic_agents.core.models.core import Artifact
 from pydantic_agents.core.models.factory import create_model
 from pydantic_agents.core.settings import settings
@@ -90,6 +91,8 @@ async def create_component(ctx: RunContext[Any], component_name: str, requiremen
     import re
 
     match = re.search(r"```(?:[a-zA-Z0-9]+)?\n(.*?)```", generated_code, re.DOTALL)
-    if match:
-        return match.group(1).strip()
-    return generated_code.strip()
+    code = match.group(1).strip() if match else generated_code.strip()
+    return code + save_draft(ctx, code)
+
+
+frontend_agent.output_validator(expand_drafts)
