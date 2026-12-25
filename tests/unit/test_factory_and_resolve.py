@@ -116,7 +116,6 @@ def test_resolve_model_other_providers(provider, model_name, expected):
     "env, expected_base",
     [
         ({}, "http://localhost:4000/v1"),
-        ({"LITELLM_ENV": "cloud"}, "https://litellm-proxy.run.app/v1"),
         ({"LITELLM_ENV": "cloud", "LITELLM_CLOUD_URL": "https://gw.example.com/"}, "https://gw.example.com/v1"),
         ({"LITELLM_BASE_URL": "http://proxy:4000/v1"}, "http://proxy:4000/v1"),
         ({"OPENAI_BASE_URL": "http://other:9000"}, "http://other:9000/v1"),
@@ -131,6 +130,21 @@ def test_litellm_connection_resolves_the_base_url(monkeypatch, env, expected_bas
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("LITELLM_VIRTUAL_KEY", "k")
     assert _litellm_connection("openai:m") == (expected_base, "k")
+
+
+def test_cloud_mode_without_a_cloud_url_fails_instead_of_guessing(monkeypatch):
+    from pydantic_agents.core.exceptions import ConfigurationError
+    from pydantic_agents.core.models.factory import _litellm_connection
+    from pydantic_agents.core.settings import settings
+
+    for name in ("LITELLM_BASE_URL", "OPENAI_BASE_URL", "LITELLM_CLOUD_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(settings, "litellm_base_url", "")
+    monkeypatch.setattr(settings, "litellm_cloud_url", "")
+    monkeypatch.setenv("LITELLM_ENV", "cloud")
+    monkeypatch.setenv("LITELLM_VIRTUAL_KEY", "k")
+    with pytest.raises(ConfigurationError, match="LITELLM_CLOUD_URL"):
+        _litellm_connection("openai:m")
 
 
 def test_litellm_master_key_is_accepted(monkeypatch):

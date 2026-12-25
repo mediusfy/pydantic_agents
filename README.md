@@ -246,8 +246,8 @@ call carries `max_tokens` (`AGENT_MAX_OUTPUT_TOKENS`, 16384).
 
 ## Known improvement areas (carried over from extraction review)
 
-This was extracted as-is; the following were identified during review. Items 4 and 6–9 are still
-open; the 2026-10-27 architecture review fixed the rest (see `CHANGELOG.md`):
+This was extracted as-is; the following were identified during review. Items 6 and 7 are still
+open; the 2026-10-27 architecture review fixed the rest, except item 4 (fixed 2026-12-25; see `CHANGELOG.md`):
 
 1. ~~Prompts promise tools that don't exist~~ — **correction**: tools are attached lazily by
    category via `registry.get()` → `_lazy_init` → `apply_tools` (see Architecture above), not
@@ -259,8 +259,8 @@ open; the 2026-10-27 architecture review fixed the rest (see `CHANGELOG.md`):
 2. ~~`factory.py` silently degrades on missing LiteLLM key~~ — **fixed**: a missing key raises
    `ConfigurationError` instead of falling back to `openai:<name>`.
 3. ~~`"pytest" in sys.modules` test-detection hack in `factory.py`~~ — **fixed**: removed.
-4. **Hardcoded fallback URL** `https://litellm-proxy.run.app` in `factory.py` — should
-   fail loudly if `LITELLM_CLOUD_URL` is unset in a cloud environment instead of guessing.
+4. ~~**Hardcoded fallback URL** `https://litellm-proxy.run.app` in `factory.py`~~ — **fixed**: with
+   `LITELLM_ENV=cloud` and no `LITELLM_BASE_URL` / `LITELLM_CLOUD_URL`, model creation raises `ConfigurationError`.
 5. ~~No HTTP timeout on the LiteLLM client, no agent-level traces~~ — **fixed**: the client has
    a per-request timeout, and spans are exported to Langfuse over OTLP when the Langfuse keys are
    set (see "Observability" above).
