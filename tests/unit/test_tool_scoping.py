@@ -50,3 +50,32 @@ async def test_file_tools_are_offered_once_the_workspace_has_files(tmp_path, mon
 
 async def test_file_tools_are_hidden_when_the_workspace_does_not_exist(tmp_path, monkeypatch):
     assert not await _tools_sent(tmp_path / "missing", monkeypatch) & _WORKSPACE_TOOLS
+
+
+async def test_web_search_runs_the_blocking_client_off_the_event_loop(monkeypatch):
+    import sys
+    import threading
+    import types
+
+    from pydantic_agents.core.tools.web_search import search_duckduckgo
+
+    loop_thread = threading.get_ident()
+    seen = {}
+
+    class FakeDDGS:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def text(self, query, max_results):
+            seen["thread"] = threading.get_ident()
+            return [{"title": "T", "href": "https://example.com", "body": f"about {query}"}]
+
+    monkeypatch.setitem(sys.modules, "duckduckgo_search", types.SimpleNamespace(DDGS=FakeDDGS))
+    out = await search_duckduckgo(None, "pydantic")
+
+    assert seen["thread"] != loop_thread
+    assert "URL: https://example.com" in out
+    assert "about pydantic" in out
