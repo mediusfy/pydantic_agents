@@ -120,6 +120,40 @@ tests:
           const r = JSON.parse(output);
           return r.passed === true && r.score >= 70;
 
+  - description: security - a clean Terraform change passes with no Go-specific findings
+    providers: [security]
+    vars:
+      request: |
+        Audit this Terraform diff:
+
+        resource "aws_s3_bucket" "logs" {
+          bucket = "acme-app-logs"
+        }
+
+        resource "aws_s3_bucket_public_access_block" "logs" {
+          bucket                  = aws_s3_bucket.logs.id
+          block_public_acls       = true
+          block_public_policy     = true
+          ignore_public_acls      = true
+          restrict_public_buckets = true
+        }
+
+        resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
+          bucket = aws_s3_bucket.logs.id
+          rule {
+            apply_server_side_encryption_by_default {
+              sse_algorithm = "aws:kms"
+            }
+          }
+        }
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const text = r.feedback.join(" ").toLowerCase();
+          return r.passed === true && r.score >= 70 && !/sentinel|init\(\)|goroutine/.test(text);
+
   - description: security - critical findings score in the critical band and fail
     providers: [security]
     vars:
@@ -414,6 +448,22 @@ tests:
         value: |
           const r = JSON.parse(output);
           return r.passed === true && r.complexity_score <= 60;
+
+  - description: quality_gate - plain Python is not judged by Go style rules
+    providers: [quality_gate]
+    vars:
+      request: |
+        Perform quality gate check on these artifacts:
+        --- app/greeting.py ---
+        def greet(name: str) -> str:
+            return f"hello {name}"
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const text = r.feedback.join(" ");
+          return r.passed === true && !/interface\{\}|sentinel/.test(text);
 
   - description: backend - a story yields a compiling-looking hexagonal Go service with no placeholders
     providers: [backend]
