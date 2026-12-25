@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from pydantic_agents.core.adapters.workspace import WorkspaceContext
+from pydantic_agents.core.adapters.workspace import WorkspaceContext, _within_budget
 
 NO_CONTEXT = "REPOSITORY CONTEXT: No existing repository context found."
 
@@ -186,9 +186,7 @@ def test_guidelines_over_the_budget_are_cut_with_a_marker(tmp_path, monkeypatch)
 
     assert body.startswith("### AGENTS.md\n" + "a" * 50)
     assert "b" * 10 in body and "b" * 50 not in body
-    assert body.endswith(
-        "[Guidelines truncated at 100 characters; also not shown: Architectural Decision Records (ADRs)]"
-    )
+    assert body.endswith("[Guidelines truncated at 100 characters; also not shown: adrs/0001.md]")
     assert "c" * 10 not in body
 
 
@@ -205,19 +203,59 @@ def test_the_last_block_alone_overflowing_gets_a_marker_without_a_list(tmp_path)
     assert body.endswith("[Guidelines truncated at 60 characters]")
 
 
-def test_a_block_with_no_room_left_is_named_not_dropped():
-    from pydantic_agents.core.adapters.workspace import _within_budget
+def _blocks(*texts):
+    return [(text.split("\n", 1)[0].removeprefix("### "), text) for text in texts]
 
+
+def test_a_block_with_no_room_left_is_named_not_dropped():
     # "### A\naaaa" is 10 chars; the separator before the next block leaves no room for any of it.
-    out = _within_budget(["### A\naaaa", "### B\nbbbb", "### C\ncccc"], 11)
+    out = _within_budget(_blocks("### A\naaaa", "### B\nbbbb", "### C\ncccc"), 11)
     assert out.startswith("### A\naaaa")
     assert "bbbb" not in out
     assert "also not shown: B, C]" in out
 
 
-def test_a_partly_cut_block_is_not_named_again():
-    from pydantic_agents.core.adapters.workspace import _within_budget
+def test_a_block_cut_inside_its_heading_counts_as_not_shown():
+    # 10 + 2 separator leaves 4 characters: "### " of the next heading, none of its content.
+    out = _within_budget(_blocks("### A\naaaa", "### B\nbbbb", "### C\ncccc"), 16)
+    assert "### B" not in out.split("[")[0]
+    assert out.endswith("also not shown: B, C]")
 
-    out = _within_budget(["### A\naaaa", "### B\nbbbbbbbb", "### C\ncccc"], 20)
+
+def test_a_partly_cut_block_is_not_named_again():
+    out = _within_budget(_blocks("### A\naaaa", "### B\nbbbbbbbb", "### C\ncccc"), 20)
     assert "### B\nb" in out
     assert out.endswith("also not shown: C]")
+
+
+def test_each_adr_left_out_is_named(tmp_path):
+    adrs = tmp_path / "adrs"
+    adrs.mkdir()
+    (adrs / "0001.md").write_text("a" * 200)
+    (adrs / "0002.md").write_text("b" * 50)
+    (adrs / "0003.md").write_text("c" * 50)
+    body = _ctx(tmp_path).get_markdown_context(max_chars=100)
+    assert "a" * 10 in body
+    assert body.endswith("also not shown: adrs/0002.md, adrs/0003.md]")
+
+
+def test_adrs_under_the_budget_read_as_one_section(tmp_path):
+    adrs = tmp_path / "adrs"
+    adrs.mkdir()
+    (adrs / "0001.md").write_text("one")
+    (adrs / "0002.md").write_text("two")
+    body = _ctx(tmp_path).get_markdown_context(max_chars=0)
+    assert body == (
+        "LOCAL REPOSITORY GUIDELINES:\n### Architectural Decision Records (ADRs)\n"
+        "==== 0001.md ====\none\n\n==== 0002.md ====\ntwo"
+    )
+
+
+def test_zero_disables_the_cap_even_for_large_guidelines(tmp_path, monkeypatch):
+    from pydantic_agents.core.settings import settings
+
+    (tmp_path / "AGENTS.md").write_text("x" * 30_000)
+    monkeypatch.setattr(settings, "workspace_guidelines_max_chars", 0)
+    ctx = _ctx(tmp_path)
+    assert "x" * 30_000 in ctx.get_markdown_context()
+    assert "truncated" not in ctx.get_markdown_context(max_chars=0)
