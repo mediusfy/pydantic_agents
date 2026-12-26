@@ -253,3 +253,14 @@ def test_save_adr_rejects_a_bad_project_and_empty_content():
         assert mcp_server.save_adr("ADR-1", "body", "../x").startswith("ERROR")
         assert mcp_server.save_adr("ADR-1", "   ").startswith("ERROR")
     mock_replace.assert_not_called()
+
+
+def test_save_adr_strips_the_decision_id():
+    from pydantic_agents import mcp_server
+
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        mcp_server.save_adr("  0009 ", "# Decision")
+    _, _, value, _, metas, ids = mock_replace.call_args.args
+    assert value == "0009"
+    assert ids == ["0009"]
+    assert metas[0]["adr_id"] == "0009"

@@ -273,7 +273,8 @@ def save_adr(decision_id: str, content: str, project: str = "") -> str:
     every chunk it had before.
     """
     with logfire.span("mcp.save_adr", decision_id=decision_id, _level="info"):
-        if not decision_id.strip() or not content.strip():
+        decision_id = decision_id.strip()
+        if not decision_id or not content.strip():
             return "ERROR: save_adr needs a decision_id and non-empty content."
         if project and (error := _check_project_name(project)):
             return f"ERROR: {error}"
