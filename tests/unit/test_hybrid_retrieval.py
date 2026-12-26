@@ -598,9 +598,9 @@ async def test_replacing_a_document_set_deletes_its_old_rows_in_the_same_transac
         "adrs", ["a", "b"], [{"adr_id": "X"}, {"adr_id": "X"}], ["X#0", "X#1"], replace_set=("adr_id", "X")
     )
 
-    delete_sql, value = conn.execute.await_args.args
-    assert delete_sql == "DELETE FROM v_adrs WHERE id = $1 OR metadata->>'adr_id' = $1"
-    assert value == "X"
+    lock, delete = (call.args for call in conn.execute.await_args_list)
+    assert lock == ("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "adrs:adr_id:X")
+    assert delete == ("DELETE FROM v_adrs WHERE id = $1 OR metadata->>'adr_id' = $1", "X")
     assert len(conn.executemany.await_args.args[1]) == 2
 
 

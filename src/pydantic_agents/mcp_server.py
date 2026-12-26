@@ -282,16 +282,19 @@ def save_adr(decision_id: str, content: str, project: str = "") -> str:
         # indexed (and retrieved) by its opening section alone. Accepted status, so the default ADR filter
         # (which drops `proposed`) keeps it; the project tag makes it visible to project-scoped retrieval.
         chunks = _chunk_text(content)
-        base: dict[str, Any] = {"id": decision_id, "adr_id": decision_id, "status": "accepted"}
+        # ADR numbers are per project, so a project's ADR-0001 must not replace another's: the set key and the row
+        # ids carry the project. An unscoped save keeps the bare id, which is also what older rows used.
+        set_key = f"{project}/{decision_id}" if project else decision_id
+        base: dict[str, Any] = {"id": decision_id, "adr_id": decision_id, "adr_key": set_key, "status": "accepted"}
         if project:
             base["project"] = project
         vector_db.replace_document_set(
             "adrs",
-            "adr_id",
-            decision_id,
+            "adr_key",
+            set_key,
             chunks,
             [{**base, "chunk": i} for i in range(len(chunks))],
-            [decision_id if len(chunks) == 1 else f"{decision_id}#{i}" for i in range(len(chunks))],
+            [set_key if len(chunks) == 1 else f"{set_key}#{i}" for i in range(len(chunks))],
         )
         return f"Saved ADR {decision_id} successfully ({len(chunks)} chunk{'s' if len(chunks) != 1 else ''})."
 

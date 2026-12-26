@@ -239,9 +239,9 @@ def test_save_adr_chunks_tags_and_replaces_the_previous_version():
         out = mcp_server.save_adr("ADR-0007", content, "svc")
 
     collection, key, value, chunks, metas, ids = mock_replace.call_args.args
-    assert (collection, key, value) == ("adrs", "adr_id", "ADR-0007")
+    assert (collection, key, value) == ("adrs", "adr_key", "svc/ADR-0007")
     assert len(chunks) > 1 and all(len(c) <= 900 for c in chunks)
-    assert ids == [f"ADR-0007#{i}" for i in range(len(chunks))]
+    assert ids == [f"svc/ADR-0007#{i}" for i in range(len(chunks))]
     assert all(m["project"] == "svc" and m["status"] == "accepted" and m["adr_id"] == "ADR-0007" for m in metas)
     assert f"({len(chunks)} chunks)" in out
 
@@ -264,3 +264,14 @@ def test_save_adr_strips_the_decision_id():
     assert value == "0009"
     assert ids == ["0009"]
     assert metas[0]["adr_id"] == "0009"
+
+
+def test_the_same_adr_id_in_two_projects_uses_two_sets():
+    from pydantic_agents import mcp_server
+
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        mcp_server.save_adr("ADR-0001", "# A", "project-a")
+        mcp_server.save_adr("ADR-0001", "# B", "project-b")
+    (a, b) = (call.args for call in mock_replace.call_args_list)
+    assert a[2] == "project-a/ADR-0001" and a[5] == ["project-a/ADR-0001"]
+    assert b[2] == "project-b/ADR-0001" and b[5] == ["project-b/ADR-0001"]

@@ -499,6 +499,11 @@ class VectorDBManager:
             async with pool.acquire() as conn, conn.transaction():
                 if replace_set is not None:
                     key, value = replace_set
+                    # Two concurrent replacements of the same set would both delete before either inserts, and both
+                    # versions would survive; a transaction-scoped advisory lock per (collection, set) serialises them.
+                    await conn.execute(
+                        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"{collection_name}:{key}:{value}"
+                    )
                     await conn.execute(
                         f"DELETE FROM v_{collection_name} WHERE id = $1 OR metadata->>'{key}' = $1",
                         value,
