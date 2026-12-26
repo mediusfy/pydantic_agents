@@ -119,7 +119,7 @@ class QualityGateStage(StageRunner):
 
     async def _security(self, state, config, text: str, verification: str) -> list[str] | None:
         """Findings when the audit fails, else None."""
-        code = untrusted_block(text, "generated code")
+        code = untrusted_block(text, source="generated code")
         prompt = f"Audit the following code for vulnerabilities.\n{code}\n\n{verification}"
         prompt += await self._retrieved("security", state, config, "Security Context")
         result = await self._run_agent(state, "security", prompt)
@@ -129,7 +129,7 @@ class QualityGateStage(StageRunner):
         return list(result.feedback) or ["(the security agent gave no details; re-audit the artifacts)"]
 
     async def _quality(self, state, config, text: str, verification: str) -> list[str] | None:
-        code = untrusted_block(text, "generated code")
+        code = untrusted_block(text, source="generated code")
         prompt = f"Perform quality gate check on these artifacts.\n{code}\n\n{verification}"
         prompt += await self._retrieved("quality_gate", state, config, "Quality Gate Rules")
         result = await self._run_agent(state, "quality_gate", prompt)
@@ -137,8 +137,9 @@ class QualityGateStage(StageRunner):
         return None if result.passed else list(result.feedback)
 
     async def _review(self, state, config, text: str, verification: str) -> list[str] | None:
+        code = untrusted_block(text, source="generated code")
         prompt = (
-            f"Review the following generated artifacts.\n{untrusted_block(text, 'generated code')}\n\n{verification}\n"
+            f"Review the following generated artifacts.\n{code}\n\n{verification}\n"
             "Ensure code is robust, secure, and meets all criteria."
         )
         if state.feedback:

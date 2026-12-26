@@ -299,7 +299,7 @@ def format_artifacts_report(
     )
 
 
-def untrusted_block(text: str, source: str) -> str:
+def untrusted_block(text: str, *, source: str) -> str:
     """Wrap attacker-influenced text (model-generated files, tool output) for a prompt, as data.
 
     The tag carries a random nonce chosen per call, so nothing inside ``text`` can close the block early and
