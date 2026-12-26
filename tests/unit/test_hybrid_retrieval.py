@@ -523,6 +523,13 @@ def test_the_relevance_floor_is_on_by_default_for_agent_context():
     assert settings.retrieval_max_distance > 0
 
 
+def test_the_default_floor_is_the_calibrated_value():
+    """0.70 came from production distances (relevant hits 0.43-0.69); re-tune with scripts/retrieval_distances.py."""
+    from pydantic_agents.core.settings import Settings
+
+    assert Settings.model_fields["retrieval_max_distance"].default == 0.70
+
+
 async def test_retrieve_context_passes_the_floor_and_plain_searches_do_not(monkeypatch):
     """The memory bridge enumerates activity_logs with an empty query; a floor there would hide entries."""
     import inspect
