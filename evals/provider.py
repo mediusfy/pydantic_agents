@@ -59,7 +59,7 @@ async def _run_on_agent_loop(coro: Coroutine[Any, Any, _T]) -> _T:
 
 
 async def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - promptfoo signature
-    config = options.get("config", {})
+    config = options.get("config") or {}
     agent_name = config.get("agent")
     if not agent_name:
         return {"error": "provider config.agent is required"}
