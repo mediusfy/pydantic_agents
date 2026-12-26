@@ -106,7 +106,8 @@ async def test_no_database_yields_no_runs(monkeypatch):
 
 async def test_listed_in_flight_rows_are_stored_as_interrupted(db):
     db["pipe_g"] = _row("pipe_g", "running")
-    await pipeline_jobs.list_interrupted_runs()
+    found = await pipeline_jobs.list_interrupted_runs()
+    assert found["pipe_g"]["error"] == db["pipe_g"]["error"]  # the same report get_run gives
     assert db["pipe_g"]["status"] == "interrupted"
     assert db["pipe_g"]["updated_at"] == BEFORE_START  # the run's own last write time is kept
 

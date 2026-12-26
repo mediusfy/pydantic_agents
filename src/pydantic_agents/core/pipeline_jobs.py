@@ -229,6 +229,7 @@ async def list_interrupted_runs(limit: int = 20) -> dict[str, dict[str, Any]]:
             continue
         if run["status"] in _IN_FLIGHT:
             await _store_interrupted(run_id, run)
+            run["error"] = _INTERRUPTED_ERROR
         interrupted[run_id] = {**run, "status": STATUS_INTERRUPTED}
     return interrupted
 
