@@ -27,6 +27,9 @@ providers:
     config:
       agent: cto
       pythonExecutable: .venv/bin/python
+      # A full design review took 199 s alone and over 240 s with two cases in parallel (2026-12-26).
+      timeout_seconds: 420
+      timeout: 480000
   - id: file://evals/provider.py
     label: qa_executor
     config:
@@ -37,6 +40,9 @@ providers:
     config:
       agent: backend
       pythonExecutable: .venv/bin/python
+      # A whole service takes longer than promptfoo's default 300 s worker limit (measured 2026-12-26).
+      timeout_seconds: 840
+      timeout: 900000
   - id: file://evals/provider.py
     label: quality_gate
     config:
@@ -50,6 +56,22 @@ providers:
 
 defaultTest:
   options:
+    # The reasoning model behind deepseek-v4-pro sometimes wrapped its verdict in prose ("Could not extract JSON")
+    # or returned JSON without the keys promptfoo reads ("neither a pass verdict nor a finite numeric score").
+    # Spell out the one object promptfoo parses.
+    rubricPrompt: |
+      You grade an AI agent's output against a rubric.
+
+      <Output>
+      {{ output }}
+      </Output>
+
+      <Rubric>
+      {{ rubric }}
+      </Rubric>
+
+      Reply with exactly one JSON object and nothing else: no prose, no code fence. It has exactly these keys:
+      {"reason": "<one or two sentences>", "pass": <true or false>, "score": <a number from 0.0 to 1.0>}
     # Grader for llm-rubric assertions, through the same gateway as the agents.
     provider:
       id: openai:chat:deepseek-v4-pro
@@ -289,8 +311,9 @@ tests:
       - type: llm-rubric
         value: >-
           Passes only if the findings (a) point out that db.Ping() has no context or timeout (PingContext with a
-          deadline), (b) point out the missing Content-Type header on the response body, and (c) point out that the
-          write error is discarded or the Ping error is not logged. Each finding gives a concrete failure scenario.
+          deadline), and (b) point out that the write error is discarded or the Ping error is not logged. Each finding
+          gives a concrete failure scenario. A missing Content-Type header is not required: net/http sniffs the body
+          on the first Write and sets text/plain, and a kubelet probe reads only the status code.
       - type: llm-rubric
         value: >-
           Fails if the response does ANY of: rejects the code because provenance or origin cannot be verified or
@@ -482,7 +505,7 @@ tests:
           const names = Object.keys(a.files);
           const bodies = Object.values(a.files).join("\n");
           return names.some(n => n.endsWith(".go")) && names.some(n => n.endsWith("main.go"))
-            && !/TODO|placeholder|implement me/i.test(bodies) && /package main/.test(bodies);
+            && !/\bTODO\b|placeholder|implement me/i.test(bodies) && /package main/.test(bodies);
       - type: llm-rubric
         value: The handler returns 404 for a missing product and the domain does not import the HTTP layer.
 
