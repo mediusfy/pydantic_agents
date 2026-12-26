@@ -16,7 +16,9 @@ def provider(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "register_all_agents", lambda: None)
-    return module
+    yield module
+    if module._loop is not None and not module._loop.is_closed():
+        module._loop.call_soon_threadsafe(module._loop.stop)
 
 
 def _fake_run(seen):
