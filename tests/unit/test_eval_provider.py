@@ -61,3 +61,15 @@ def test_a_timeout_on_the_agent_loop_is_reported(provider, monkeypatch):
 
 def test_missing_agent_config(provider):
     assert asyncio.run(provider.call_api("x", {}, {})) == {"error": "provider config.agent is required"}
+
+
+def test_each_provider_s_agent_timeout_ends_before_promptfoo_kills_the_worker(provider):
+    """Otherwise promptfoo kills the worker with no error, the failure the agent timeout exists to prevent."""
+    import yaml
+
+    config = yaml.safe_load((_PATH.parents[1] / "promptfooconfig.yaml").read_text())
+    for p in config["providers"]:
+        cfg = p.get("config", {})
+        agent_s = float(cfg.get("timeout_seconds") or provider._EVAL_TIMEOUT_SECONDS)
+        worker_s = float(cfg.get("timeout", 300_000)) / 1000
+        assert agent_s < worker_s, p["label"]

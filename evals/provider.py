@@ -42,7 +42,8 @@ _loop_lock = threading.Lock()
 
 
 def _agent_loop() -> asyncio.AbstractEventLoop:
-    """The worker's one event loop for agent runs, started on a daemon thread on first use."""
+    """The worker's one event loop for agent runs, started on a daemon thread on first use. It lives as long as the
+    promptfoo worker process; the ``is_closed`` check only guards against a loop someone stopped by hand."""
     global _loop
     with _loop_lock:
         if _loop is None or _loop.is_closed():
@@ -52,7 +53,7 @@ def _agent_loop() -> asyncio.AbstractEventLoop:
         return _loop
 
 
-async def _on_agent_loop(coro: Coroutine[Any, Any, _T]) -> _T:
+async def _run_on_agent_loop(coro: Coroutine[Any, Any, _T]) -> _T:
     """Run ``coro`` on the long-lived loop and await its result from whatever loop promptfoo created."""
     return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(coro, _agent_loop()))
 
@@ -66,7 +67,7 @@ async def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]
 
     register_all_agents()
     try:
-        result = await _on_agent_loop(registry.run(agent_name, prompt, timeout_seconds=timeout))
+        result = await _run_on_agent_loop(registry.run(agent_name, prompt, timeout_seconds=timeout))
     except AgentNotFoundError as e:
         return {"error": str(e)}
     except TimeoutError:
