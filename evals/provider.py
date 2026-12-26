@@ -77,8 +77,9 @@ async def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]
 
     output = result.output
     # A model, a list of models (ba returns list[UserStory]) or a dict all go out as JSON; str() on a list would
-    # give promptfoo a Python repr that no is-json or javascript assertion can read.
-    text = output if isinstance(output, str) else to_json(output).decode()
+    # give promptfoo a Python repr that no is-json or javascript assertion can read. fallback=str keeps a value
+    # pydantic cannot serialize from crashing the worker.
+    text = output if isinstance(output, str) else to_json(output, fallback=str).decode()
 
     usage = result.usage()
     return {
