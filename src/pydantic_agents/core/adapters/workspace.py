@@ -85,7 +85,7 @@ class WorkspaceContext:
 
         return "REPOSITORY CONTEXT:\n" + "\n\n".join(context_lines)
 
-    def _standard_file_blocks(self) -> list[str]:
+    def _standard_file_blocks(self) -> list[tuple[str, str, int]]:
         blocks = []
         for filename in ["AGENTS.md", "CODING_STANDARDS.md"]:
             filepath = os.path.join(self.root_dir, filename)
@@ -93,38 +93,77 @@ class WorkspaceContext:
                 continue
             content = _read_text(filepath, filename)
             if content:
-                blocks.append(f"### {filename}\n{content}")
+                heading = f"### {filename}\n"
+                blocks.append((filename, heading + content, len(heading)))
         return blocks
 
-    def _adr_block(self) -> str | None:
+    def _adr_blocks(self) -> list[tuple[str, str, int]]:
+        """One ``(name, text, heading_length)`` per ADR, so the guideline budget can name each ADR it leaves out.
+        The first carries the section heading; joined with blank lines they read as one ADR section."""
         adrs_dir = os.path.join(self.root_dir, "adrs")
         if not os.path.isdir(adrs_dir):
-            return None
-        contents = []
+            return []
+        blocks = []
         for filename in sorted(os.listdir(adrs_dir)):
             if not filename.endswith(".md"):
                 continue
             content = _read_text(os.path.join(adrs_dir, filename), f"ADR {filename}")
             if content:
-                contents.append(f"==== {filename} ====\n{content}")
-        if not contents:
-            return None
-        return "### Architectural Decision Records (ADRs)\n" + "\n\n".join(contents)
+                heading = f"==== {filename} ====\n"
+                blocks.append((f"adrs/{filename}", heading + content, len(heading)))
+        if blocks:
+            name, text, heading_length = blocks[0]
+            section = "### Architectural Decision Records (ADRs)\n"
+            blocks[0] = (name, section + text, len(section) + heading_length)
+        return blocks
 
-    def get_markdown_context(self) -> str:
+    def get_markdown_context(self, max_chars: int | None = None) -> str:
         """
         Reads local markdown files (AGENTS.md, CODING_STANDARDS.md, and adrs/*.md)
         to dynamically hydrate the agent prompts with repository-specific rules.
-        """
-        context_blocks = self._standard_file_blocks()
-        adr_block = self._adr_block()
-        if adr_block:
-            context_blocks.append(adr_block)
 
-        if not context_blocks:
+        The result goes into the BA, advisory and implementation prompts, so it is bounded by
+        ``settings.workspace_guidelines_max_chars`` (``max_chars`` overrides it; 0 means no bound). Files are kept in
+        order (AGENTS.md, CODING_STANDARDS.md, then each ADR); the file that crosses the budget is cut, and a marker
+        names every file not shown, so the model knows the guidelines are incomplete.
+        """
+        blocks = self._standard_file_blocks() + self._adr_blocks()
+        if not blocks:
             return ""
 
-        return "LOCAL REPOSITORY GUIDELINES:\n" + "\n\n".join(context_blocks)
+        # Imported here, as elsewhere in the adapters, so importing this module does not load the settings.
+        from pydantic_agents.core.settings import settings
+
+        budget = settings.workspace_guidelines_max_chars if max_chars is None else max_chars
+        return "LOCAL REPOSITORY GUIDELINES:\n" + _within_budget(blocks, budget)
+
+
+def _within_budget(blocks: list[tuple[str, str, int]], budget: int) -> str:
+    """Join the texts of ``(name, text, heading_length)`` blocks with blank lines, cutting at ``budget`` characters.
+
+    Past the cut, a marker names every block not shown. A block counts as shown only if some of it past its first
+    ``heading_length`` characters fits, so a cut inside a heading never passes as content.
+    """
+    texts = [text for _, text, _ in blocks]
+    joined = "\n\n".join(texts)
+    if budget <= 0 or len(joined) <= budget:
+        return joined
+    kept: list[str] = []
+    for index, text in enumerate(texts):
+        room = budget - len("\n\n".join(kept)) - (2 if kept else 0)
+        if len(text) <= room:
+            kept.append(text)
+            continue
+        cut = text[:room].rstrip() if room > 0 else ""
+        shown = bool(cut[blocks[index][2] :].strip())
+        if shown:
+            kept.append(cut)
+        left_out = [name for name, _, _ in blocks[index + 1 if shown else index :]]
+        marker = f"[Guidelines truncated at {budget} characters"
+        marker += f"; also not shown: {', '.join(left_out)}]" if left_out else "]"
+        kept.append(marker)
+        break
+    return "\n\n".join(kept)
 
 
 class ArtifactStorageAdapter:

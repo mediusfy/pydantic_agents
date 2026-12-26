@@ -153,6 +153,10 @@ class Settings(BaseSettings):
     # keeping the head and the tail (the task itself is appended last), rather than passed through raw. 0 disables
     # the cap. Budget is counted in characters via agent_prompt_chars_per_token, as no tokenizer is available here.
     agent_prompt_token_budget: int = 60_000
+    # Cap on the local repository guidelines (AGENTS.md, CODING_STANDARDS.md, adrs/*.md) put into the BA, advisory and
+    # implementation prompts. Over it, the text is cut with a marker naming what was left out (ADR 0002, AP-106).
+    # 0 disables the cap.
+    workspace_guidelines_max_chars: int = 20_000
     # Characters per token used to turn agent_prompt_token_budget into a character budget. ~4 is the usual English
     # prose/code ratio; lower it to be stricter on token-dense input.
     agent_prompt_chars_per_token: float = 4.0

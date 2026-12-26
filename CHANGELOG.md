@@ -203,6 +203,10 @@ fresh **Unreleased** section above it.
   it may set a file's content to `@draft:<id>`; an output validator (`core/drafts.py`) swaps the reference for the
   stored code before the Artifact leaves the agent, and an unknown id makes the model retry with the full content.
   The caller used to re-emit every generated file verbatim as output tokens.
+- The local repository guidelines (`AGENTS.md`, `CODING_STANDARDS.md`, every `adrs/*.md`) that the BA, advisory and
+  implementation stages put into their prompts are capped by `WORKSPACE_GUIDELINES_MAX_CHARS` (20,000; 0 disables).
+  Past it the text is cut with a marker that names every file left out, each ADR by name, instead of every file being included whole
+  until the prompt budget truncates the middle of the prompt (ADR 0002, AP-106).
 - Search queries are embedded once: `vector_db` keeps the last 128 query embeddings, keyed by a SHA-256 of provider,
   model and text (no request text is held). The advisory stage embedded the same stories twice (CTO and UX retrieval),
   and with `EMBEDDING_PROVIDER=litellm` each was a gateway round trip.
