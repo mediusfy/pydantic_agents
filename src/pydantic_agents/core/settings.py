@@ -204,8 +204,9 @@ class Settings(BaseSettings):
     # or the text search. Without it every agent run got the top snippets however unrelated (the text search ORs the
     # query's words, so nearly anything matches). 0.70 comes from scripts/retrieval_distances.py on the production
     # database with all-MiniLM-L6-v2 (2026-12-26): every relevant snippet sat at 0.43-0.69, while unrelated rows and
-    # off-topic queries sat above 0.70 (0.85 let nearly all of them through; 0.65 lost relevant design hits). Re-tune
-    # it when the embedding model or the seeded corpus changes. 0 or less disables the floor.
+    # off-topic queries sat above 0.70, except a few personal notes seeded into v_architecture (~0.68), which only
+    # removing them from the corpus fixes (0.85 let nearly everything through; 0.65 lost relevant design hits).
+    # Re-tune it when the embedding model or the seeded corpus changes. 0 or less disables the floor.
     retrieval_max_distance: float = 0.70
 
     go_version: str = "1.26"

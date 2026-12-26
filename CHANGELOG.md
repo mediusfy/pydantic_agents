@@ -14,7 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
-- `RETRIEVAL_MAX_DISTANCE` (default `0.85`): a cosine-distance floor on context retrieval. Every agent run used to get
+- `RETRIEVAL_MAX_DISTANCE` (default `0.70`, see Changed): a cosine-distance floor on context retrieval. Every agent run used to get
   the top three snippets however unrelated, because the full-text half ORs the query's words; for agent context
   (`retrieve_context`) both candidate queries now drop rows further than the floor from the query. Other searches, such
   as the memory bridge listing `activity_logs` with an empty query, are not filtered. `scripts/retrieval_distances.py` prints real distances to tune it.
@@ -198,7 +198,7 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
-- `RETRIEVAL_MAX_DISTANCE` now defaults to `0.70` (was `0.85`), calibrated on the production vector database: at 0.85 the floor dropped nothing on real queries and let unrelated snippets (alerting docs, forecasts) into agent context; at 0.70 no relevant hit found was lost.
+- `RETRIEVAL_MAX_DISTANCE` now defaults to `0.70` (was `0.85`), calibrated on the production vector database: at 0.85 the floor dropped nothing on real queries and let unrelated snippets (alerting docs, forecasts) into agent context; at 0.70 no relevant hit found was lost (#116).
 - A pipeline run cut off by a restart is now stored as `interrupted` in its `pipeline_runs` row the first time a
   status poll or the autopilot scan finds it, instead of the row saying `running` forever while only the API reported
   `interrupted`. The write is compare-and-set (same attempt, still in flight, last written before this process
