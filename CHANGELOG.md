@@ -390,6 +390,12 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `make eval`: every case after an agent's first failed at once with "Connection error". promptfoo runs each
+  `call_api` in a new event loop, and the agent's model client kept connections bound to the first one
+  (`Event loop is closed`). `evals/provider.py` now runs all agent work on one long-lived loop. Found by the
+  2026-12-26 live run, which also gave `backend` a 900 s promptfoo timeout (`config.timeout_seconds` sets the agent's
+  own), made the `llm-rubric` grader ask for a JSON object, and dropped the `review` readiness case's demand for a
+  Content-Type finding (net/http sets it from the body).
 - Generated code reaches the security, quality and review gates inside a delimiter it cannot forge
   (`utils.untrusted_block`): a tag with a random per-call name, preceded by a note that its content is data, never
   instructions. Before, the files were pasted straight into the prompt, so a generated file could end the code

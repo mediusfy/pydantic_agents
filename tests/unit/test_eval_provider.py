@@ -1,0 +1,63 @@
+"""evals/provider.py: every case runs on one long-lived loop, whatever loop promptfoo calls it from."""
+
+import asyncio
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+_PATH = Path(__file__).resolve().parents[2] / "evals" / "provider.py"
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    spec = importlib.util.spec_from_file_location("eval_provider_under_test", _PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "register_all_agents", lambda: None)
+    return module
+
+
+def _fake_run(seen):
+    async def run(agent, prompt, timeout_seconds):
+        seen.append((asyncio.get_running_loop(), agent, timeout_seconds))
+        usage = SimpleNamespace(input_tokens=3, output_tokens=2)
+        return SimpleNamespace(output=f"{agent}:{prompt}", usage=lambda: usage)
+
+    return run
+
+
+def test_cases_in_separate_event_loops_share_one_agent_loop(provider, monkeypatch):
+    seen = []
+    monkeypatch.setattr(provider.registry, "run", _fake_run(seen))
+    options = {"config": {"agent": "review"}}
+
+    # promptfoo starts a new event loop for each call; the agent work must not follow it.
+    first = asyncio.run(provider.call_api("a", options, {}))
+    second = asyncio.run(provider.call_api("b", options, {}))
+
+    assert (first["output"], second["output"]) == ("review:a", "review:b")
+    assert first["tokenUsage"] == {"prompt": 3, "completion": 2, "total": 5}
+    assert seen[0][0] is seen[1][0] and not seen[0][0].is_closed()
+
+
+def test_a_provider_can_set_its_own_timeout(provider, monkeypatch):
+    seen = []
+    monkeypatch.setattr(provider.registry, "run", _fake_run(seen))
+    asyncio.run(provider.call_api("x", {"config": {"agent": "backend", "timeout_seconds": 840}}, {}))
+    asyncio.run(provider.call_api("x", {"config": {"agent": "review"}}, {}))
+    assert [s[2] for s in seen] == [840.0, provider._EVAL_TIMEOUT_SECONDS]
+
+
+def test_a_timeout_on_the_agent_loop_is_reported(provider, monkeypatch):
+    async def slow(*_a, **_k):
+        raise TimeoutError
+
+    monkeypatch.setattr(provider.registry, "run", slow)
+    out = asyncio.run(provider.call_api("x", {"config": {"agent": "cto", "timeout_seconds": 5}}, {}))
+    assert out == {"error": "agent 'cto' timed out after 5s"}
+
+
+def test_missing_agent_config(provider):
+    assert asyncio.run(provider.call_api("x", {}, {})) == {"error": "provider config.agent is required"}

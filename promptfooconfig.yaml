@@ -37,6 +37,9 @@ providers:
     config:
       agent: backend
       pythonExecutable: .venv/bin/python
+      # A whole service takes longer than promptfoo's default 300 s worker limit (measured 2026-12-26).
+      timeout_seconds: 840
+      timeout: 900000
   - id: file://evals/provider.py
     label: quality_gate
     config:
@@ -56,6 +59,10 @@ defaultTest:
       config:
         apiBaseUrl: "{{ env.LITELLM_BASE_URL }}"
         apiKeyEnvar: LITELLM_VIRTUAL_KEY
+        # The reasoning model behind deepseek-v4-pro sometimes wraps its verdict in prose, which promptfoo then
+        # cannot parse ("Could not extract JSON from llm-rubric response"); ask for a JSON object.
+        response_format:
+          type: json_object
 
 tests:
   - description: hardcoded secret is flagged
@@ -289,8 +296,9 @@ tests:
       - type: llm-rubric
         value: >-
           Passes only if the findings (a) point out that db.Ping() has no context or timeout (PingContext with a
-          deadline), (b) point out the missing Content-Type header on the response body, and (c) point out that the
-          write error is discarded or the Ping error is not logged. Each finding gives a concrete failure scenario.
+          deadline), and (b) point out that the write error is discarded or the Ping error is not logged. Each finding
+          gives a concrete failure scenario. A missing Content-Type header is not required: net/http sniffs the body
+          on the first Write and sets text/plain, and a kubelet probe reads only the status code.
       - type: llm-rubric
         value: >-
           Fails if the response does ANY of: rejects the code because provenance or origin cannot be verified or
