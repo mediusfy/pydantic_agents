@@ -396,7 +396,8 @@ fresh **Unreleased** section above it.
   2026-12-26 live run, which also gave `backend` a 900 s promptfoo timeout (`config.timeout_seconds` sets the agent's
   own), gave the `llm-rubric` grader a `rubricPrompt` that spells out the one JSON object promptfoo parses, sends
   `ba`'s `list[UserStory]` (and any other non-string output) as JSON instead of a Python repr, and dropped the `review` readiness case's demand for a
-  Content-Type finding (net/http sets it from the body).
+  Content-Type finding (net/http sets it from the body). `cto` gets a 420 s agent timeout, and the `backend` placeholder
+  check matches whole words (`centsToDollars` contains "toDo").
 - Generated code reaches the security, quality and review gates inside a delimiter it cannot forge
   (`utils.untrusted_block`): a tag with a random per-call name, preceded by a note that its content is data, never
   instructions. Before, the files were pasted straight into the prompt, so a generated file could end the code

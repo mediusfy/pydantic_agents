@@ -27,6 +27,9 @@ providers:
     config:
       agent: cto
       pythonExecutable: .venv/bin/python
+      # A full design review took 199 s alone and over 240 s with two cases in parallel (2026-12-26).
+      timeout_seconds: 420
+      timeout: 480000
   - id: file://evals/provider.py
     label: qa_executor
     config:
@@ -502,7 +505,7 @@ tests:
           const names = Object.keys(a.files);
           const bodies = Object.values(a.files).join("\n");
           return names.some(n => n.endsWith(".go")) && names.some(n => n.endsWith("main.go"))
-            && !/TODO|placeholder|implement me/i.test(bodies) && /package main/.test(bodies);
+            && !/\bTODO\b|\bplaceholder\b|implement me/i.test(bodies) && /package main/.test(bodies);
       - type: llm-rubric
         value: The handler returns 404 for a missing product and the domain does not import the HTTP layer.
 
