@@ -52,6 +52,14 @@ class _Conn:
                 "attempt": attempt,
             }
             return "INSERT 0 1"
+        if "UPDATE pipeline_runs SET status = 'interrupted'" in sql:
+            run_id, error, attempt, in_flight, written_before = args
+            row = self.db.get(run_id)
+            written = (row or {}).get("updated_at", datetime.min.replace(tzinfo=UTC))
+            if row is None or row["attempt"] != attempt or row["status"] not in in_flight or written >= written_before:
+                return "UPDATE 0"
+            row.update(status="interrupted", error=error)
+            return "UPDATE 1"
 
     async def fetchrow(self, _sql, run_id):
         return self.db.get(run_id)
@@ -458,3 +466,47 @@ async def test_load_run_reports_attempt_zero_for_rows_that_predate_the_column(po
     await run_store.save_run("pipe_1", _run("running"))
     del pool.db["pipe_1"]["attempt"]
     assert (await run_store.load_run("pipe_1"))["attempt"] == 0
+
+
+async def test_the_interrupted_status_is_stored_in_the_row(pool):
+    await run_store.save_run("pipe_s1", _run("running", attempt=2))
+    assert (await pipeline_jobs.get_run("pipe_s1"))["status"] == "interrupted"
+    assert pool.db["pipe_s1"]["status"] == "interrupted"
+    assert "restarted" in pool.db["pipe_s1"]["error"]
+    # Read back from the row as stored, it is still interrupted, and resume accepts it.
+    got = await pipeline_jobs.get_run("pipe_s1")
+    assert (got["status"], got["attempt"]) == ("interrupted", 2)
+
+
+async def test_a_resumed_attempt_is_never_marked_interrupted_by_an_older_read(pool):
+    await run_store.save_run("pipe_s2", _run("running", attempt=3))
+    marked = await run_store.mark_interrupted(
+        "pipe_s2",
+        attempt=2,
+        error="x",
+        in_flight=("running",),
+        written_before=pipeline_jobs.PROCESS_STARTED_AT,
+    )
+    assert marked is False and pool.db["pipe_s2"]["status"] == "running"
+
+
+async def test_a_row_written_since_this_process_started_is_not_stored_as_interrupted(pool):
+    await run_store.save_run("pipe_s3", _run("running"))
+    pool.db["pipe_s3"]["updated_at"] = datetime.now(UTC)
+    assert (await pipeline_jobs.get_run("pipe_s3"))["status"] == "interrupted"  # still reported
+    assert pool.db["pipe_s3"]["status"] == "running"  # but the row is left to its live writer
+
+
+async def test_the_running_process_s_next_write_replaces_a_stored_interrupted(pool):
+    await run_store.save_run("pipe_s4", _run("running", attempt=1))
+    await pipeline_jobs.get_run("pipe_s4")
+    assert await run_store.save_run("pipe_s4", _run("completed", attempt=1)) is True
+    assert pool.db["pipe_s4"]["status"] == "completed"
+
+
+async def test_mark_interrupted_without_a_database(monkeypatch):
+    monkeypatch.setattr(settings, "database_url", None)
+    marked = await run_store.mark_interrupted(
+        "pipe_s5", attempt=0, error="x", in_flight=("running",), written_before=datetime.now(UTC)
+    )
+    assert marked is None

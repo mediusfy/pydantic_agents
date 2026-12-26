@@ -16,7 +16,15 @@ class _Conn:
     def __init__(self, db):
         self.db = db
 
-    execute = AsyncMock(return_value=None)  # CREATE TABLE IF NOT EXISTS
+    async def execute(self, sql, *args):
+        if sql.startswith("UPDATE pipeline_runs"):
+            run_id, error, attempt, in_flight, written_before = args
+            row = self.db[run_id]
+            if row["attempt"] == attempt and row["status"] in in_flight and row["updated_at"] < written_before:
+                row.update(status="interrupted", error=error)
+                return "UPDATE 1"
+            return "UPDATE 0"
+        return None  # CREATE TABLE IF NOT EXISTS
 
     async def fetch(self, sql, statuses, updated_before, limit):
         assert "FROM pipeline_runs" in sql
@@ -38,6 +46,7 @@ def _row(run_id, status, updated_at=BEFORE_START):
         "blueprint": "new_feature",
         "framework": "legacy",
         "resume_attempts": 0,
+        "attempt": 1,
         "updated_at": updated_at,
     }
 
@@ -93,3 +102,17 @@ async def test_listed_runs_are_ones_resume_accepts(db, monkeypatch):
 async def test_no_database_yields_no_runs(monkeypatch):
     monkeypatch.setattr(run_store.settings, "database_url", "")
     assert await pipeline_jobs.list_interrupted_runs() == {}
+
+
+async def test_listed_in_flight_rows_are_stored_as_interrupted(db):
+    db["pipe_g"] = _row("pipe_g", "running")
+    found = await pipeline_jobs.list_interrupted_runs()
+    assert found["pipe_g"]["error"] == db["pipe_g"]["error"]  # the same report get_run gives
+    assert db["pipe_g"]["status"] == "interrupted"
+    assert db["pipe_g"]["updated_at"] == BEFORE_START  # the run's own last write time is kept
+
+
+async def test_rows_already_stored_as_interrupted_are_still_listed(db):
+    db["pipe_h"] = _row("pipe_h", "interrupted")
+    found = await pipeline_jobs.list_interrupted_runs()
+    assert set(found) == {"pipe_h"} and found["pipe_h"]["attempt"] == 1

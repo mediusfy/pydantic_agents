@@ -251,9 +251,9 @@ open; the 2026-10-27 architecture review fixed the rest, except item 4 (fixed 20
 
 1. ~~Prompts promise tools that don't exist~~ — **correction**: tools are attached lazily by
    category via `registry.get()` → `_lazy_init` → `apply_tools` (see Architecture above), not
-   via `@agent.tool` decorators in the agent files. `crypto_oracle`/`database`/`devops` do get
+   via `@agent.tool` decorators in the agent files. `database`/`devops` do get
    real tools through `tool_assignments.py`. The actual gap here is invisibility, not absence:
-   nothing in `crypto_oracle.py` itself hints that its capabilities come from an external
+   nothing in `database.py` itself hints that its capabilities come from an external
    category mapping, so a reader (or an agent-generated review) can't tell what tools an agent
    has without also reading `tool_assignments.py` + `tools/registry.py::get_tools_for_agent`.
 2. ~~`factory.py` silently degrades on missing LiteLLM key~~ — **fixed**: a missing key raises

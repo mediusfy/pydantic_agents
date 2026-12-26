@@ -42,6 +42,8 @@ _RUN_ID = re.compile(r"pipe_[0-9a-f]{12}")
 
 STATUS_WAITING_CTO = "waiting_cto_approval"
 _IN_FLIGHT = ("pending", "running", STATUS_WAITING_CTO)
+STATUS_INTERRUPTED = "interrupted"
+_INTERRUPTED_ERROR = "The server restarted while this run was in flight. Use resume_pipeline_run to continue it."
 # A stored in-flight row last written before this moment was cut off by a restart: no task of this process owns it.
 PROCESS_STARTED_AT = datetime.now(UTC)
 
@@ -187,29 +189,48 @@ async def _run_pipeline_in_background(run_id: str, project_name: str, requiremen
 
 async def get_run(run_id: str) -> dict[str, Any] | None:
     """The run from memory, else from the database. A stored run that is still pending/running but has no live
-    task in this process was cut off by a restart, so it is reported as ``interrupted``. That status exists only in
-    the returned dict; the stored row keeps its last written status until the run is resumed or finishes."""
+    task in this process was cut off by a restart, so it is reported as ``interrupted``, and that status is stored
+    in its row when the row was last written before this process started (``run_store.mark_interrupted``)."""
     run = PIPELINE_RUNS.get(run_id)
     if run is not None:
         return run
     stored = await run_store.load_run(run_id)
     if stored is not None and stored["status"] in _IN_FLIGHT:
-        stored["status"] = "interrupted"
-        stored["error"] = "The server restarted while this run was in flight. Use resume_pipeline_run to continue it."
+        await _store_interrupted(run_id, stored)
+        stored["status"] = STATUS_INTERRUPTED
+        stored["error"] = _INTERRUPTED_ERROR
     return stored
 
 
+async def _store_interrupted(run_id: str, stored: dict[str, Any]) -> None:
+    await run_store.mark_interrupted(
+        run_id,
+        attempt=int(stored.get("attempt") or 0),
+        error=_INTERRUPTED_ERROR,
+        in_flight=_IN_FLIGHT,
+        written_before=PROCESS_STARTED_AT,
+    )
+
+
 async def list_interrupted_runs(limit: int = 20) -> dict[str, dict[str, Any]]:
-    """Runs ``get_run`` would report as ``interrupted``: still pending/running/waiting-on-CTO in the database, last
-    written before this process started, and unknown to this process's ``PIPELINE_RUNS``. Used by
-    ``sre_autopilot`` to find runs worth auto-resuming. Like ``get_run``'s report, this assumes one server process
-    per database: a row another live process is still running would also look interrupted here."""
-    stored = await run_store.list_runs(_IN_FLIGHT, updated_before=PROCESS_STARTED_AT, limit=limit)
+    """Runs ``get_run`` would report as ``interrupted``: already stored as interrupted, or still
+    pending/running/waiting-on-CTO in the database, last written before this process started, and unknown to this
+    process's ``PIPELINE_RUNS``. The latter are stored as interrupted on the way. Used by ``sre_autopilot`` to find
+    runs worth auto-resuming. Like ``get_run``'s report, this assumes one server process per database: a row
+    another live process is still running would also look interrupted here (its next write puts its own status
+    back, and the attempt guard keeps a resumed run safe from its stale writes)."""
+    stored = await run_store.list_runs(
+        (*_IN_FLIGHT, STATUS_INTERRUPTED), updated_before=PROCESS_STARTED_AT, limit=limit
+    )
     interrupted: dict[str, dict[str, Any]] = {}
     for run in stored:
         run_id = run.pop("run_id")
-        if run_id not in PIPELINE_RUNS:
-            interrupted[run_id] = {**run, "status": "interrupted"}
+        if run_id in PIPELINE_RUNS:
+            continue
+        if run["status"] in _IN_FLIGHT:
+            await _store_interrupted(run_id, run)
+            run["error"] = _INTERRUPTED_ERROR
+        interrupted[run_id] = {**run, "status": STATUS_INTERRUPTED}
     return interrupted
 
 
@@ -222,7 +243,7 @@ async def resume_pipeline_run(run_id: str) -> str | None:
     if live is not None and not live.done():
         return None  # a task is still alive (e.g. a cancel not yet reaped): keep its handle reachable
     run = await get_run(run_id)
-    if run is None or run["status"] not in ("interrupted", "failed", "cancelled"):
+    if run is None or run["status"] not in (STATUS_INTERRUPTED, "failed", "cancelled"):
         return None
     return await submit_pipeline_run(
         run["project"],

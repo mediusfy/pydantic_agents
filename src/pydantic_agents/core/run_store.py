@@ -2,6 +2,7 @@
 
 ``PIPELINE_RUNS`` in ``pipeline_jobs`` stays the in-process view (it holds the asyncio task handle); this store
 is what survives a restart, so a poll after the pod restarted still finds the run and can say it was interrupted.
+The first poll or autopilot scan that finds such a run stores ``interrupted`` in its row (``mark_interrupted``).
 Persistence is best-effort, like the other database helpers: with no DATABASE_URL, or an unreachable database,
 every call logs and returns None, and runs behave as before (memory only).
 
@@ -133,6 +134,40 @@ async def save_run(run_id: str, run: dict[str, Any]) -> bool | None:
     return True
 
 
+async def mark_interrupted(
+    run_id: str, *, attempt: int, error: str, in_flight: tuple[str, ...], written_before: datetime
+) -> bool | None:
+    """Store ``interrupted`` for a run whose process died, so the row itself says so (ADR 0002, AP-108).
+
+    Compare-and-set: only a row still in one of ``in_flight``, at the same ``attempt``, and last written before
+    ``written_before`` (this process's start) changes. A resume (a newer attempt) or any write since this process
+    started wins. ``updated_at`` is left alone: it records the run's own last write, which the interrupted-run scan
+    compares against. If the run was in fact alive in another process, its next write (same attempt) replaces this
+    status again. Never raises; True when the row changed, False when the guard refused it, None with no database.
+    """
+    if not enabled():
+        return None
+
+    async def _op(conn: Any) -> Any:
+        await _ensure_table(conn)
+        return await conn.execute(
+            "UPDATE pipeline_runs SET status = 'interrupted', error = $2 "
+            "WHERE run_id = $1 AND attempt = $3 AND status = ANY($4::text[]) AND updated_at < $5",
+            run_id,
+            error,
+            attempt,
+            list(in_flight),
+            written_before,
+        )
+
+    try:
+        status = await vector_db.with_connection(_op)
+    except Exception as exc:
+        logger.warning("Could not mark pipeline run %s interrupted (%s: %s)", run_id, type(exc).__name__, exc)
+        return None
+    return status == "UPDATE 1" if isinstance(status, str) else None
+
+
 async def list_runs(statuses: tuple[str, ...], *, updated_before: datetime, limit: int = 20) -> list[dict[str, Any]]:
     """Stored runs in one of ``statuses`` whose row was last written before ``updated_before``, oldest first, as
     ``PIPELINE_RUNS``-shaped dicts plus ``run_id`` (ISO timestamps). Never raises; [] with no database."""
@@ -159,6 +194,7 @@ async def list_runs(statuses: tuple[str, ...], *, updated_before: datetime, limi
         run = {"run_id": row["run_id"], **{k: row[k] for k in _COLUMNS}}
         for key in ("started_at", "completed_at"):
             run[key] = run[key].isoformat() if run[key] else None
+        run["attempt"] = int(row.get("attempt") or 0)
         out.append(run)
     return out
 
