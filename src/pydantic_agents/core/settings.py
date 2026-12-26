@@ -202,10 +202,12 @@ class Settings(BaseSettings):
     retrieval_hybrid: bool = True
     # Relevance floor: a snippet whose cosine distance to the query is above this is never retrieved, by the vector
     # or the text search. Without it every agent run got the top snippets however unrelated (the text search ORs the
-    # query's words, so nearly anything matches). 0.85 is a cosine similarity of 0.15, which only drops clearly
-    # unrelated text for all-MiniLM-L6-v2; re-tune it with scripts/retrieval_distances.py when the embedding model
-    # changes. 0 or less disables the floor.
-    retrieval_max_distance: float = 0.85
+    # query's words, so nearly anything matches). 0.70 comes from scripts/retrieval_distances.py on the production
+    # database with all-MiniLM-L6-v2 (2026-12-26): every relevant snippet sat at 0.43-0.69, while unrelated rows and
+    # off-topic queries sat above 0.70, except a few personal notes seeded into v_architecture (~0.68), which only
+    # removing them from the corpus fixes (0.85 let nearly everything through; 0.65 lost relevant design hits).
+    # Re-tune it when the embedding model or the seeded corpus changes. 0 or less disables the floor.
+    retrieval_max_distance: float = 0.70
 
     go_version: str = "1.26"
     # One convention for the Go service entry point, shared by the backend prompt, the implementation stage and
