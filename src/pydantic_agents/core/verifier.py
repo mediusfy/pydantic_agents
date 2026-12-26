@@ -25,7 +25,7 @@ from typing import Any
 from pydantic_agents.core.exceptions import SandboxUnavailableError
 from pydantic_agents.core.sandbox import spawn_untrusted_subprocess
 from pydantic_agents.core.tools.go_common import init_and_tidy
-from pydantic_agents.core.utils import WRITE_NAME_ERRORS, kill_and_reap, safe_write
+from pydantic_agents.core.utils import WRITE_NAME_ERRORS, kill_and_reap, safe_write, untrusted_block
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,9 @@ class VerificationReport:
         for c in self.checks:
             lines.append(f"- {c.name}: {'ok' if c.passed else 'FAILED'}")
             if not c.passed and c.output:
-                lines.append(c.output[:_OUTPUT_MAX_CHARS])
+                # The output of a build or test of generated code is written by that code (a test can print
+                # anything), so it goes in as data; the pass/fail lines above are computed here and stay plain.
+                lines.append(untrusted_block(c.output[:_OUTPUT_MAX_CHARS], source=f"output of {c.name}"))
         return "\n".join(lines)
 
 

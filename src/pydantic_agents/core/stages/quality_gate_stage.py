@@ -25,7 +25,7 @@ from pydantic_agents.core.pipeline.config import PipelineConfig
 from pydantic_agents.core.registry import registry
 from pydantic_agents.core.session_recorder import recorder
 from pydantic_agents.core.stages.base import StageRunner
-from pydantic_agents.core.utils import format_artifacts_report
+from pydantic_agents.core.utils import format_artifacts_report, untrusted_block
 from pydantic_agents.core.validators import CodeValidator
 from pydantic_agents.core.verifier import VerificationReport, verify_artifacts
 
@@ -119,7 +119,8 @@ class QualityGateStage(StageRunner):
 
     async def _security(self, state, config, text: str, verification: str) -> list[str] | None:
         """Findings when the audit fails, else None."""
-        prompt = f"Audit the following code for vulnerabilities:\n{text}\n\n{verification}"
+        code = untrusted_block(text, source="generated code")
+        prompt = f"Audit the following code for vulnerabilities.\n{code}\n\n{verification}"
         prompt += await self._retrieved("security", state, config, "Security Context")
         result = await self._run_agent(state, "security", prompt)
         logger.info(f"Security: passed={result.passed}, score={result.score}")
@@ -128,15 +129,17 @@ class QualityGateStage(StageRunner):
         return list(result.feedback) or ["(the security agent gave no details; re-audit the artifacts)"]
 
     async def _quality(self, state, config, text: str, verification: str) -> list[str] | None:
-        prompt = f"Perform quality gate check on these artifacts:\n{text}\n\n{verification}"
+        code = untrusted_block(text, source="generated code")
+        prompt = f"Perform quality gate check on these artifacts.\n{code}\n\n{verification}"
         prompt += await self._retrieved("quality_gate", state, config, "Quality Gate Rules")
         result = await self._run_agent(state, "quality_gate", prompt)
         logger.info(f"Quality Gate: passed={result.passed}, complexity={result.complexity_score}")
         return None if result.passed else list(result.feedback)
 
     async def _review(self, state, config, text: str, verification: str) -> list[str] | None:
+        code = untrusted_block(text, source="generated code")
         prompt = (
-            f"Review the following generated artifacts:\n{text}\n\n{verification}\n"
+            f"Review the following generated artifacts.\n{code}\n\n{verification}\n"
             "Ensure code is robust, secure, and meets all criteria."
         )
         if state.feedback:
