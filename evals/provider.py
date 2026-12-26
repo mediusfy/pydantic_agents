@@ -25,7 +25,7 @@ import threading
 from collections.abc import Coroutine
 from typing import Any, TypeVar
 
-from pydantic import BaseModel
+from pydantic_core import to_json
 
 # Evals do not export traces; silence logfire's "not configured" warning on every tool call.
 os.environ.setdefault("LOGFIRE_IGNORE_NO_CONFIG", "1")
@@ -76,7 +76,9 @@ async def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]
         return {"error": f"agent '{agent_name}' failed: {e}"}
 
     output = result.output
-    text = output.model_dump_json() if isinstance(output, BaseModel) else str(output)
+    # A model, a list of models (ba returns list[UserStory]) or a dict all go out as JSON; str() on a list would
+    # give promptfoo a Python repr that no is-json or javascript assertion can read.
+    text = output if isinstance(output, str) else to_json(output).decode()
 
     usage = result.usage()
     return {

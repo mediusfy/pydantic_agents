@@ -73,3 +73,29 @@ def test_each_provider_s_agent_timeout_ends_before_promptfoo_kills_the_worker(pr
         agent_s = float(cfg.get("timeout_seconds") or provider._EVAL_TIMEOUT_SECONDS)
         worker_s = float(cfg.get("timeout", 300_000)) / 1000
         assert agent_s < worker_s, p["label"]
+
+
+def test_a_list_of_models_goes_out_as_json(provider, monkeypatch):
+    import json
+
+    from pydantic import BaseModel
+
+    class Story(BaseModel):
+        id: str
+
+    async def run(*_a, **_k):
+        usage = SimpleNamespace(input_tokens=0, output_tokens=0)
+        return SimpleNamespace(output=[Story(id="ORDERS-01")], usage=lambda: usage)
+
+    monkeypatch.setattr(provider.registry, "run", run)
+    out = asyncio.run(provider.call_api("x", {"config": {"agent": "ba"}}, {}))
+    assert json.loads(out["output"]) == [{"id": "ORDERS-01"}]
+
+
+def test_text_output_is_passed_through(provider, monkeypatch):
+    async def run(*_a, **_k):
+        usage = SimpleNamespace(input_tokens=0, output_tokens=0)
+        return SimpleNamespace(output="plain text", usage=lambda: usage)
+
+    monkeypatch.setattr(provider.registry, "run", run)
+    assert asyncio.run(provider.call_api("x", {"config": {"agent": "docs"}}, {}))["output"] == "plain text"

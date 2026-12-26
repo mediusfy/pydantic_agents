@@ -53,16 +53,28 @@ providers:
 
 defaultTest:
   options:
+    # The reasoning model behind deepseek-v4-pro sometimes wrapped its verdict in prose ("Could not extract JSON")
+    # or returned JSON without the keys promptfoo reads ("neither a pass verdict nor a finite numeric score").
+    # Spell out the one object promptfoo parses.
+    rubricPrompt: |
+      You grade an AI agent's output against a rubric.
+
+      <Output>
+      {{ output }}
+      </Output>
+
+      <Rubric>
+      {{ rubric }}
+      </Rubric>
+
+      Reply with exactly one JSON object and nothing else: no prose, no code fence. It has exactly these keys:
+      {"reason": "<one or two sentences>", "pass": <true or false>, "score": <a number from 0.0 to 1.0>}
     # Grader for llm-rubric assertions, through the same gateway as the agents.
     provider:
       id: openai:chat:deepseek-v4-pro
       config:
         apiBaseUrl: "{{ env.LITELLM_BASE_URL }}"
         apiKeyEnvar: LITELLM_VIRTUAL_KEY
-        # The reasoning model behind deepseek-v4-pro sometimes wraps its verdict in prose, which promptfoo then
-        # cannot parse ("Could not extract JSON from llm-rubric response"); ask for a JSON object.
-        response_format:
-          type: json_object
 
 tests:
   - description: hardcoded secret is flagged
