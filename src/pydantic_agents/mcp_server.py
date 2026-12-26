@@ -269,7 +269,7 @@ def search_adrs(query: str) -> str:
 def save_adr(decision_id: str, content: str, project: str = "") -> str:
     """Save a new Architecture Decision Record (ADR) to the knowledge base.
 
-    ``project`` scopes it to one project's retrieval; empty saves it unscoped. Re-saving an ``decision_id`` replaces
+    ``project`` scopes it to one project's retrieval; empty saves it unscoped. Re-saving a ``decision_id`` replaces
     every chunk it had before.
     """
     with logfire.span("mcp.save_adr", decision_id=decision_id, _level="info"):
@@ -505,10 +505,12 @@ async def approve_cto_gate(
         return run_err
     if adr_content.strip():
         try:
-            await asyncio.to_thread(save_adr, adr_id.strip(), adr_content, project_name)
+            saved = await asyncio.to_thread(save_adr, adr_id.strip(), adr_content, project_name)
         except Exception as e:
             logger.exception("save_adr failed for %r during approve_cto_gate", adr_id)
             return f"ERROR: save_adr failed ({e}); the CTO gate was not approved so it can be retried."
+        if saved.startswith("ERROR"):
+            return f"{saved} The CTO gate was not approved so it can be retried."
     path = write_approval(project_name, approved, run_id=target_run_id, adr_id=adr_id.strip())
     suffix = f", ADR {adr_id.strip()} saved" if adr_content.strip() else ""
     return (

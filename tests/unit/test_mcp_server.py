@@ -145,12 +145,26 @@ async def test_approve_cto_gate_saves_the_adr_when_content_is_given(waiting_proj
         patch("pydantic_agents.mcp_server.save_adr") as mock_save,
     ):
         mock_write.return_value.name = f".cto_approved.{waiting_proj_run}"
+        mock_save.return_value = "Saved ADR 0002 successfully (1 chunk)."
         result = await approve_cto_gate("proj", approved=True, adr_id="0002", adr_content="# Decision")
 
     mock_save.assert_called_once_with("0002", "# Decision", "proj")
     mock_write.assert_called_once_with("proj", True, run_id=waiting_proj_run, adr_id="0002")
     assert "approved" in result
     assert "ADR 0002 saved" in result
+
+
+@pytest.mark.asyncio
+async def test_approve_cto_gate_is_not_approved_when_save_adr_reports_an_error(waiting_proj_run):
+    with (
+        patch("pydantic_agents.core.cto_gate.write_approval") as mock_write,
+        patch("pydantic_agents.mcp_server.save_adr", return_value="ERROR: something is wrong."),
+    ):
+        result = await approve_cto_gate("proj", approved=True, adr_id="0002", adr_content="# Decision")
+
+    mock_write.assert_not_called()
+    assert result.startswith("ERROR: something is wrong.")
+    assert "not approved" in result
 
 
 @pytest.mark.asyncio
