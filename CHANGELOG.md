@@ -385,6 +385,10 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Generated code reaches the security, quality and review gates inside a delimiter it cannot forge
+  (`utils.untrusted_block`): a tag with a random per-call name, preceded by a note that its content is data, never
+  instructions. Before, the files were pasted straight into the prompt, so a generated file could end the code
+  section itself and write a verdict for the gate to follow (ADR 0002, AP-105; the truncation half shipped earlier).
 - A pipeline run's stored row can no longer be overwritten by a task from an earlier attempt. Each submit carries an
   `attempt` one higher than the stored row's (`resume_pipeline_run` claims the next one), and `run_store.save_run`
   refuses a write from an older attempt and logs it, so a task that outlived a resume elsewhere cannot put a stale
