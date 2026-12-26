@@ -145,12 +145,26 @@ async def test_approve_cto_gate_saves_the_adr_when_content_is_given(waiting_proj
         patch("pydantic_agents.mcp_server.save_adr") as mock_save,
     ):
         mock_write.return_value.name = f".cto_approved.{waiting_proj_run}"
+        mock_save.return_value = "Saved ADR 0002 successfully (1 chunk)."
         result = await approve_cto_gate("proj", approved=True, adr_id="0002", adr_content="# Decision")
 
-    mock_save.assert_called_once_with("0002", "# Decision")
+    mock_save.assert_called_once_with("0002", "# Decision", "proj")
     mock_write.assert_called_once_with("proj", True, run_id=waiting_proj_run, adr_id="0002")
     assert "approved" in result
     assert "ADR 0002 saved" in result
+
+
+@pytest.mark.asyncio
+async def test_approve_cto_gate_is_not_approved_when_save_adr_reports_an_error(waiting_proj_run):
+    with (
+        patch("pydantic_agents.core.cto_gate.write_approval") as mock_write,
+        patch("pydantic_agents.mcp_server.save_adr", return_value="ERROR: something is wrong."),
+    ):
+        result = await approve_cto_gate("proj", approved=True, adr_id="0002", adr_content="# Decision")
+
+    mock_write.assert_not_called()
+    assert result.startswith("ERROR: something is wrong.")
+    assert "not approved" in result
 
 
 @pytest.mark.asyncio
@@ -191,7 +205,7 @@ async def test_approve_cto_gate_reports_a_save_adr_failure_without_approving(wai
 
     assert result.startswith("ERROR")
     assert "save_adr failed" in result
-    mock_save.assert_called_once_with("0002", "# Decision")
+    mock_save.assert_called_once_with("0002", "# Decision", "proj")
     mock_write.assert_not_called()
     assert "approved" in result
 
@@ -215,3 +229,49 @@ def test_an_empty_list_result_is_explained_and_everything_else_is_unchanged(outp
     assert ("returned no results" in text) is is_explanation
     if not is_explanation:
         assert text == output if isinstance(output, str) else json.loads(text) == output
+
+
+def test_save_adr_chunks_tags_and_replaces_the_previous_version():
+    from pydantic_agents import mcp_server
+
+    content = "\n\n".join(f"Paragraph {i}: " + "x" * 400 for i in range(5))
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        out = mcp_server.save_adr("ADR-0007", content, "svc")
+
+    collection, key, value, chunks, metas, ids = mock_replace.call_args.args
+    assert (collection, key, value) == ("adrs", "adr_key", "svc/ADR-0007")
+    assert len(chunks) > 1 and all(len(c) <= 900 for c in chunks)
+    assert ids == [f"svc/ADR-0007#{i}" for i in range(len(chunks))]
+    assert all(m["project"] == "svc" and m["status"] == "accepted" and m["adr_id"] == "ADR-0007" for m in metas)
+    assert f"({len(chunks)} chunks)" in out
+
+
+def test_save_adr_rejects_a_bad_project_and_empty_content():
+    from pydantic_agents import mcp_server
+
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        assert mcp_server.save_adr("ADR-1", "body", "../x").startswith("ERROR")
+        assert mcp_server.save_adr("ADR-1", "   ").startswith("ERROR")
+    mock_replace.assert_not_called()
+
+
+def test_save_adr_strips_the_decision_id():
+    from pydantic_agents import mcp_server
+
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        mcp_server.save_adr("  0009 ", "# Decision")
+    _, _, value, _, metas, ids = mock_replace.call_args.args
+    assert value == "0009"
+    assert ids == ["0009"]
+    assert metas[0]["adr_id"] == "0009"
+
+
+def test_the_same_adr_id_in_two_projects_uses_two_sets():
+    from pydantic_agents import mcp_server
+
+    with patch.object(mcp_server.vector_db, "replace_document_set") as mock_replace:
+        mcp_server.save_adr("ADR-0001", "# A", "project-a")
+        mcp_server.save_adr("ADR-0001", "# B", "project-b")
+    (a, b) = (call.args for call in mock_replace.call_args_list)
+    assert a[2] == "project-a/ADR-0001" and a[5] == ["project-a/ADR-0001"]
+    assert b[2] == "project-b/ADR-0001" and b[5] == ["project-b/ADR-0001"]

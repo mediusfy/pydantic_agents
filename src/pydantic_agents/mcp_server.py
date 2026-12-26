@@ -266,11 +266,37 @@ def search_adrs(query: str) -> str:
 
 
 @_admin_threaded_tool
-def save_adr(decision_id: str, content: str) -> str:
-    """Save a new Architecture Decision Record (ADR) to the knowledge base."""
+def save_adr(decision_id: str, content: str, project: str = "") -> str:
+    """Save a new Architecture Decision Record (ADR) to the knowledge base.
+
+    ``project`` scopes it to one project's retrieval; empty saves it unscoped. Re-saving a ``decision_id`` replaces
+    every chunk it had before.
+    """
     with logfire.span("mcp.save_adr", decision_id=decision_id, _level="info"):
-        vector_db.add_documents("adrs", [content], [{"id": decision_id}], [decision_id])
-        return f"Saved ADR {decision_id} successfully."
+        decision_id = decision_id.strip()
+        if not decision_id or not content.strip():
+            return "ERROR: save_adr needs a decision_id and non-empty content."
+        if project and (error := _check_project_name(project)):
+            return f"ERROR: {error}"
+        # Chunked like seeded files: the embedding model only sees about the first 1 KB of a text, so a whole ADR was
+        # indexed (and retrieved) by its opening section alone. Accepted status, so the default ADR filter
+        # (which drops `proposed`) keeps it; the project tag makes it visible to project-scoped retrieval.
+        chunks = _chunk_text(content)
+        # ADR numbers are per project, so a project's ADR-0001 must not replace another's: the set key and the row
+        # ids carry the project. An unscoped save keeps the bare id, which is also what older rows used.
+        set_key = f"{project}/{decision_id}" if project else decision_id
+        base: dict[str, Any] = {"id": decision_id, "adr_id": decision_id, "adr_key": set_key, "status": "accepted"}
+        if project:
+            base["project"] = project
+        vector_db.replace_document_set(
+            "adrs",
+            "adr_key",
+            set_key,
+            chunks,
+            [{**base, "chunk": i} for i in range(len(chunks))],
+            [set_key if len(chunks) == 1 else f"{set_key}#{i}" for i in range(len(chunks))],
+        )
+        return f"Saved ADR {decision_id} successfully ({len(chunks)} chunk{'s' if len(chunks) != 1 else ''})."
 
 
 def _list_capabilities() -> str:
@@ -483,10 +509,12 @@ async def approve_cto_gate(
         return run_err
     if adr_content.strip():
         try:
-            await asyncio.to_thread(save_adr, adr_id.strip(), adr_content)
+            saved = await asyncio.to_thread(save_adr, adr_id.strip(), adr_content, project_name)
         except Exception as e:
             logger.exception("save_adr failed for %r during approve_cto_gate", adr_id)
             return f"ERROR: save_adr failed ({e}); the CTO gate was not approved so it can be retried."
+        if saved.startswith("ERROR"):
+            return f"{saved} The CTO gate was not approved so it can be retried."
     path = write_approval(project_name, approved, run_id=target_run_id, adr_id=adr_id.strip())
     suffix = f", ADR {adr_id.strip()} saved" if adr_content.strip() else ""
     return (
