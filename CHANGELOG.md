@@ -198,6 +198,11 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- A pipeline run cut off by a restart is now stored as `interrupted` in its `pipeline_runs` row the first time a
+  status poll or the autopilot scan finds it, instead of the row saying `running` forever while only the API reported
+  `interrupted`. The write is compare-and-set (same attempt, still in flight, last written before this process
+  started), so it never overwrites a resumed run, and a run that was in fact alive elsewhere puts its own status back
+  on its next write (ADR 0002, AP-108). The README's tool-visibility note no longer names the retired `crypto_oracle`.
 - `frontend` and `test_eng` no longer pay twice for code their private writer agents generate. `create_component`,
   `generate_test_suite` and `generate_go_table_driven_tests` store the code as a draft for the run and tell the model
   it may set a file's content to `@draft:<id>`; an output validator (`core/drafts.py`) swaps the reference for the
