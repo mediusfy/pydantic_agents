@@ -11,7 +11,6 @@ fresh **Unreleased** section above it.
 
 ## [Unreleased]
 
-- Bump the org PR review wrapper pin to badger-pr-review@8730857 (cx33/nbg1 VM defaults and the opt-in `ORG_REVIEW_RUNNER_POOL` shared runner pool).
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
@@ -199,6 +198,7 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- Bump the org PR review wrapper pin to badger-pr-review@8730857 (cx33/nbg1 VM defaults and the opt-in `ORG_REVIEW_RUNNER_POOL` shared runner pool) (#117).
 - `RETRIEVAL_MAX_DISTANCE` now defaults to `0.70` (was `0.85`), calibrated on the production vector database: at 0.85 the floor dropped nothing on real queries and let unrelated snippets (alerting docs, forecasts) into agent context; at 0.70 no relevant hit found was lost (#116).
 - A pipeline run cut off by a restart is now stored as `interrupted` in its `pipeline_runs` row the first time a
   status poll or the autopilot scan finds it, instead of the row saying `running` forever while only the API reported
