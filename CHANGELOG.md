@@ -11,6 +11,7 @@ fresh **Unreleased** section above it.
 
 ## [Unreleased]
 
+- Bump the org PR review wrapper pin to badger-pr-review@8730857 (cx33/nbg1 VM defaults and the opt-in `ORG_REVIEW_RUNNER_POOL` shared runner pool).
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
