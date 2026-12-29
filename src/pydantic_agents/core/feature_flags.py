@@ -11,7 +11,6 @@ import asyncio
 import logging
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any
 
 from openfeature import api
 from openfeature.evaluation_context import EvaluationContext
@@ -30,10 +29,10 @@ _configured_url: str | None = None
 
 @dataclass(frozen=True)
 class FlagResult:
-    """One evaluated flag: its value and the variant name (empty when flagd did not answer)."""
+    """One evaluated string flag (experiments are string arms); variant is empty when flagd did not answer."""
 
     key: str
-    value: Any
+    value: str
     variant: str
 
 
@@ -71,7 +70,7 @@ def configure_feature_flags() -> bool:
     return True
 
 
-def evaluate_flag(key: str, default: str, targeting_key: str) -> FlagResult:
+def evaluate_string_flag(key: str, default: str, targeting_key: str) -> FlagResult:
     """Evaluate one string flag for ``targeting_key``; any error yields ``default`` with an empty variant."""
     client = api.get_client(PRODUCT)
     ctx = EvaluationContext(targeting_key=targeting_key, attributes={"product": PRODUCT})
@@ -88,7 +87,7 @@ def evaluate_flag(key: str, default: str, targeting_key: str) -> FlagResult:
     if (details.flag_metadata or {}).get("product") != PRODUCT:
         logger.debug("Feature flag %s is not tagged metadata.product=%s, serving default", key, PRODUCT)
         return FlagResult(key=key, value=default, variant="")
-    return FlagResult(key=key, value=details.value, variant=details.variant or "")
+    return FlagResult(key=key, value=str(details.value), variant=details.variant or "")
 
 
 async def evaluate_experiments(targeting_key: str) -> dict[str, str]:
@@ -97,13 +96,14 @@ async def evaluate_experiments(targeting_key: str) -> dict[str, str]:
     The OFREP provider is synchronous (``requests``), so evaluation runs in a worker thread off the event loop.
     """
     keys = experiment_flag_keys()
+    # configure_feature_flags() also runs at app start; calling it here covers runs outside create_http_app (stdio).
     if not keys or not targeting_key or not configure_feature_flags():
         return {}
 
     def _all() -> dict[str, str]:
         out: dict[str, str] = {}
         for key in keys:
-            result = evaluate_flag(key, "", targeting_key)
+            result = evaluate_string_flag(key, "", targeting_key)
             if result.variant:
                 out[key] = result.variant
         return out

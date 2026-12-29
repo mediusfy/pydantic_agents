@@ -31,6 +31,8 @@ class _StaticProvider(AbstractProvider):
 
     def resolve_string_details(self, flag_key, default_value, evaluation_context=None):
         self.calls.append((flag_key, evaluation_context.targeting_key if evaluation_context else None))
+        if flag_key == "explodes":
+            raise RuntimeError("provider bug")
         if flag_key not in self.flags:
             from openfeature.exception import FlagNotFoundError
 
@@ -105,7 +107,7 @@ def test_configure_survives_a_broken_provider(monkeypatch):
 def test_evaluate_flag_serves_tagged_variant(monkeypatch):
     provider = _StaticProvider({"exp": ("b-value", "treatment", TAGGED)})
     _use(monkeypatch, provider)
-    result = ff.evaluate_flag("exp", "dflt", "run-1")
+    result = ff.evaluate_string_flag("exp", "dflt", "run-1")
     assert (result.value, result.variant) == ("b-value", "treatment")
     assert provider.calls == [("exp", "run-1")]
 
@@ -113,7 +115,7 @@ def test_evaluate_flag_serves_tagged_variant(monkeypatch):
 def test_evaluate_flag_ignores_other_products_and_missing_flags(monkeypatch):
     _use(monkeypatch, _StaticProvider({"other": ("x", "treatment", {"product": "notebook"}), "bare": ("y", "on", {})}))
     for key in ("other", "bare", "missing"):
-        result = ff.evaluate_flag(key, "dflt", "run-1")
+        result = ff.evaluate_string_flag(key, "dflt", "run-1")
         assert (result.value, result.variant) == ("dflt", "")
 
 
@@ -123,13 +125,13 @@ def test_evaluate_flag_backstop_on_client_exception(monkeypatch):
             raise RuntimeError("boom")
 
     monkeypatch.setattr(api, "get_client", lambda *_a, **_k: _Broken())
-    result = ff.evaluate_flag("exp", "dflt", "run-1")
+    result = ff.evaluate_string_flag("exp", "dflt", "run-1")
     assert (result.value, result.variant) == ("dflt", "")
 
 
 def test_evaluate_experiments_only_answered_flags(monkeypatch):
     _use(monkeypatch, _StaticProvider({"a": ("1", "control", TAGGED), "b": ("2", "treatment", TAGGED)}))
-    monkeypatch.setattr(settings, "experiment_flags", "a,b,missing")
+    monkeypatch.setattr(settings, "experiment_flags", "a,explodes,b,missing")
     assert asyncio.run(ff.evaluate_experiments("run-1")) == {"a": "control", "b": "treatment"}
 
 
@@ -234,3 +236,27 @@ def test_run_agent_serves_one_variant_per_run_and_resets(monkeypatch):
             ff.experiment_variants_var.reset(token)
     assert seen == ["treatment", "control"]
     assert ff.experiment_variants_var.get() is None
+
+
+def test_run_agent_without_flagd_url_never_evaluates(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    monkeypatch.setattr(settings, "experiment_flags", "exp")
+    monkeypatch.setattr(settings, "flagd_ofrep_url", "")
+    seen: list[str] = []
+
+    async def fake_run(_name, _prompt):
+        seen.append(ff.current_variant("exp", "none"))
+        result = MagicMock()
+        result.output = "ok"
+        return result
+
+    with (
+        patch("pydantic_agents.mcp_server.registry") as reg,
+        patch("pydantic_agents.mcp_server.retrieve_context", AsyncMock(return_value="")),
+        patch.object(ff, "evaluate_string_flag", side_effect=AssertionError("flagd must not be called")),
+    ):
+        reg.is_registered.return_value = True
+        reg.run = AsyncMock(side_effect=fake_run)
+        assert asyncio.run(mcp_server.run_agent_by_name("review", "task")) == "ok"
+    assert seen == ["none"]
