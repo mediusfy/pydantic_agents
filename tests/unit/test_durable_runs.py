@@ -343,11 +343,56 @@ async def test_cancelled_run_is_persisted_as_cancelled(pool, monkeypatch):
     run_id = await pipeline_jobs.submit_pipeline_run("svc", "req")
     await started.wait()
     task = pipeline_jobs.PIPELINE_RUNS[run_id]["_task"]
-    task.cancel()
+    assert pipeline_jobs.cancel_run(run_id) is True
     with pytest.raises(asyncio.CancelledError):
         await task
     assert pool.db[run_id]["status"] == "cancelled"
     assert pool.db[run_id]["completed_at"] is not None
+    assert pipeline_jobs.cancel_run(run_id) is False  # already done
+
+
+async def test_shutdown_cancellation_is_persisted_as_interrupted_and_resumable(pool, monkeypatch):
+    # A rollout or pod deletion cancels the running task without anyone asking: the run must stay resumable
+    # (sre_autopilot only picks up interrupted runs), not look like a user cancel.
+    started = asyncio.Event()
+
+    class _Slow:
+        async def execute(self):
+            started.set()
+            await asyncio.sleep(30)
+
+    monkeypatch.setattr(pipeline_jobs, "build_pipeline", lambda _c: _Slow())
+    run_id = await pipeline_jobs.submit_pipeline_run("svc", "req")
+    await started.wait()
+    task = pipeline_jobs.PIPELINE_RUNS[run_id]["_task"]
+    task.cancel()  # what the event loop does to leftover tasks at shutdown
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    row = pool.db[run_id]
+    assert row["status"] == "interrupted"
+    assert "resume_pipeline_run" in row["error"]
+    assert row["completed_at"] is None
+
+    # The next process sees it as interrupted and can resume it.
+    del pipeline_jobs.PIPELINE_RUNS[run_id]
+    resumed = asyncio.Event()
+
+    class _Done:
+        async def execute(self):
+            resumed.set()
+
+    monkeypatch.setattr(pipeline_jobs, "build_pipeline", lambda _c: _Done())
+    assert (await pipeline_jobs.get_run(run_id))["status"] == "interrupted"
+    assert await pipeline_jobs.resume_pipeline_run(run_id) == run_id
+    await pipeline_jobs.PIPELINE_RUNS[run_id]["_task"]
+    assert resumed.is_set()
+    assert pool.db[run_id]["status"] == "completed"
+
+
+async def test_cancel_run_unknown_or_taskless_is_false(pool):
+    assert pipeline_jobs.cancel_run("pipe_000000000000") is False
+    pipeline_jobs.PIPELINE_RUNS["pipe_aaaaaaaaaaaa"] = _run("failed", _task=None)
+    assert pipeline_jobs.cancel_run("pipe_aaaaaaaaaaaa") is False
 
 
 async def test_resume_refuses_a_run_with_a_live_task(pool, monkeypatch):
