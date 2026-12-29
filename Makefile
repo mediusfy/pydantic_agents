@@ -86,5 +86,9 @@ clean: ## Remove caches and build artifacts
 	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage dist build
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
 
-eval: ## Run promptfoo agent evals (needs LITELLM_BASE_URL / LITELLM_VIRTUAL_KEY)
-	promptfoo eval
+# AGENT=review (or AGENT='review|security') runs only those providers' cases; REPEAT=3 runs every case three times
+# to tell a flaky case from a regression (promptfoo reports the pass rate per case).
+AGENT  ?=
+REPEAT ?= 1
+eval: ## Run promptfoo agent evals (needs LITELLM_BASE_URL / LITELLM_VIRTUAL_KEY); AGENT=name, REPEAT=n
+	promptfoo eval $(if $(AGENT),--filter-providers '^($(AGENT))$$') $(if $(filter-out 1,$(REPEAT)),--repeat $(REPEAT))

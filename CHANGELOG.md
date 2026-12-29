@@ -14,6 +14,14 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- `tests/unit/test_agent_contracts.py`: every registered agent runs end to end through `registry.run` with a fake
+  model (no network): it must produce its declared output type, send a system prompt, describe every tool it is
+  given, and keep its system prompt plus tool schemas under a per-agent character budget (`REQUEST_OVERHEAD_BUDGET`),
+  since tool schemas are resent on every request.
+- Eval cases for the eight agents that had none: `frontend`, `database`, `devops`, `docs`, `sre`, `test_eng`, `ux`
+  and `planner`, each with deterministic checks first and one rubric.
+- `make eval AGENT=review` (or `AGENT='review|security'`) runs only those agents' cases; `REPEAT=3` runs each case
+  three times so a flaky case can be told from a regression.
 - Feature flags and A/B variants through OpenFeature (`openfeature-sdk` + the OFREP provider) against the
   self-hosted flagd (infrastructure `docs/deploy-versioning.md`). Set `FLAGD_OFREP_URL` and list experiment keys in
   `EXPERIMENT_FLAGS`: each agent call evaluates them once per run (targetingKey = run id), only uses flags tagged
@@ -798,6 +806,9 @@ fresh **Unreleased** section above it.
   created per embedding call (its tests patch the class, and a shared client needs lifecycle handling).
 
 ### Removed
+- The tests in `tests/unit/test_agent_behavior.py` that only asserted on values they had just built (a mock's return
+  value, a formatted string, a model's own fields). The evaluator tests stay; agent behaviour is covered by
+  `test_agent_contracts.py` offline and by the evals.
 - Dead code left by the agents retired in #84: `tools/market_tools.py` (stock and price data), the news and weather
   tools, `models/analysis.py` and `models/personal.py` (no importer), and `tools/langchain_bridge.py`, which registered
   nothing in the image (its `ddgs`, `wikipedia` and `arxiv` packages are not installed). `tools/travel_finance.py` is
