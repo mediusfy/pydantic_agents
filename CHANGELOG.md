@@ -14,6 +14,19 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Startup check `validate_state_backend` (roadmap phase 4, AP-36): in a Kubernetes pod, the server now logs a
+  warning at startup when `CHECKPOINT_DIR` is not on a mounted volume, because checkpoints and the Turso
+  `state.db` are then lost on every pod restart and `resume_pipeline_run` starts over. It also reports
+  `STATE_BACKEND=turso` without the `turso` extra. Local disk only (no network), so it runs in `create_http_app`;
+  it is also part of `run_startup_checks`. The chart mounts no volume there today, so expect the warning in the
+  cluster until it does.
+- The LangGraph coding pipeline records stage events too (roadmap phase 5, AP-37): each node (ba, advisory,
+  implementation, quality_gate, merge) writes one `pipeline_stage_events` row with its verdict (`ok`, `no_stories`,
+  `approved`/`rejected`, `passed`/`failed`, or `error` when the node caught an exception), duration and a short
+  detail (gate feedback, failure trace). Attempts number the implementation pass, from 0, as in the existing-code
+  pipeline. `check_pipeline_status` appends the run's latest 20 events, so retries and gate verdicts are visible
+  without a shell. All of it is a no-op with `STATE_BACKEND=disk` (the default), and a failed read or write never
+  breaks a run or a status call.
 - `STATE_BACKEND=turso` now covers the LangGraph coding pipeline (roadmap phase 5, AP-37): `TursoCheckpointSaver`
   keeps each LangGraph thread as a row of `langgraph_threads` in the project's `state.db`, next to the stage
   checkpoints and stage events, instead of a `<thread_id>__langgraph.ckpt` file. It stores the same payload as
@@ -398,6 +411,12 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `TestExistingCodePipelineIntegration` failed when run alone or after the registration test cleared the registry on
+  the same xdist worker (`Agent 'service_engineer' not registered`), because `registry.run` checks registration before
+  the patched `get()`. The class now registers the agents itself.
+- A Turso adapter whose schema setup failed kept its reference to the shared `state.db` connection, so the file
+  stayed open for the life of the process; it now gives it back. The last reference also closes the connection
+  under the registry lock, so a concurrent open of the same file cannot reuse it mid-close (review follow-ups on #119).
 - Turso adapters on the same `state.db` (checkpoint repository, stage-event recorder, and now the LangGraph saver)
   each opened their own pyturso connection. pyturso does not wait on a lock: a write on one connection while another
   holds a transaction fails at once with `database is locked` (reproduced). `core/adapters/turso_db.py` now hands out

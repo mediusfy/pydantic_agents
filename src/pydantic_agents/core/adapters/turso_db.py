@@ -92,6 +92,7 @@ def close_state_db(db_path: str) -> None:
             return
         _refcounts.pop(key, None)
         db = _registry.pop(key, None)
-    if db is not None:
-        with db.lock:
-            db.conn.close()
+        # Closed under the registry lock, so an open_state_db for the same file cannot reopen it mid-close.
+        if db is not None:
+            with db.lock:
+                db.conn.close()

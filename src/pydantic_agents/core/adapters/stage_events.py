@@ -1,10 +1,19 @@
 import abc
 import logging
+import os
 import time
 from dataclasses import dataclass
 
-from pydantic_agents.core.adapters.turso_db import close_state_db, ensure_schema, open_state_db, state_db_path
+from pydantic_agents.core.adapters.turso_db import (
+    STATE_DB_FILENAME,
+    close_state_db,
+    ensure_schema,
+    open_state_db,
+    state_db_path,
+)
+from pydantic_agents.core.exceptions import PathTraversalError
 from pydantic_agents.core.settings import settings
+from pydantic_agents.core.utils import safe_path_join
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +67,11 @@ class TursoStageEventRecorder(StageEventRecorderPort):
         self._conn = db.conn
         self._lock = db.lock
         self._closed = False
-        ensure_schema(db, _SCHEMA, _INDEX)
+        try:
+            ensure_schema(db, _SCHEMA, _INDEX)
+        except BaseException:
+            self.close()  # give the reference back, or the file stays open for good
+            raise
 
     def record(self, run_id: str, stage: str, attempt: int, verdict: str, duration_ms: int, detail: str = "") -> None:
         try:
@@ -96,3 +109,37 @@ def build_stage_event_recorder(project_name: str) -> StageEventRecorderPort:
         except Exception as e:
             logger.warning(f"Stage event recording disabled, Turso unavailable: {e}")
     return NullStageEventRecorder()
+
+
+def stage_event_summary(project_name: str, run_id: str, limit: int = 20) -> str:
+    """The run's latest stage events as text lines for a status reply; "" when there are none to show.
+
+    Empty unless ``STATE_BACKEND=turso`` and the project's ``state.db`` already exists (this never creates one).
+    Never raises: a status call must not fail because the audit log could not be read.
+    """
+    if settings.state_backend != "turso" or not project_name or not run_id:
+        return ""
+    try:
+        db_path = str(safe_path_join(settings.checkpoint_dir, project_name, STATE_DB_FILENAME))
+    except PathTraversalError:
+        return ""
+    if not os.path.exists(db_path):
+        return ""
+    recorder: TursoStageEventRecorder | None = None
+    try:
+        recorder = TursoStageEventRecorder(project_name, db_path=db_path)
+        events = recorder.list_events(run_id)
+    except Exception as e:
+        logger.warning(f"Could not read stage events for run {run_id}: {e}")
+        return ""
+    finally:
+        if recorder is not None:
+            recorder.close()  # give back its reference; every status call would otherwise add one
+    if not events:
+        return ""
+    shown = events[-limit:]
+    lines = [f"Stages (last {len(shown)} of {len(events)}):"] if len(events) > len(shown) else ["Stages:"]
+    for ev in shown:
+        detail = f" — {ev.detail[:160]}" if ev.detail else ""
+        lines.append(f"- {ev.stage} #{ev.attempt}: {ev.verdict} ({ev.duration_ms / 1000:.1f}s){detail}")
+    return "\n".join(lines) + "\n"

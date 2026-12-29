@@ -119,3 +119,5 @@ The project name is the basename of the codebase path.
   `TursoCheckpointSaver` keeps each thread's payload (the same JSON the disk saver writes) in
   `langgraph_threads(thread_id, payload, updated_at)` in the same `state.db`. All Turso adapters share one
   connection per file (`core/adapters/turso_db.py`): pyturso connections do not wait for each other's write locks.
+- Phase 5, coding-pipeline audit log (2026-12-29): every LangGraph node records a stage event
+  (`core/pipeline/langgraph/stage_events.py`), and `check_pipeline_status` lists the latest 20.

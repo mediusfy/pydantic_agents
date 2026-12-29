@@ -412,7 +412,8 @@ async def check_pipeline_status(run_id: str) -> str:
     """Check the status of a background pipeline run.
 
     Returns current status (pending/running/completed/failed/interrupted) and any result. A run cut off by a
-    server restart shows as interrupted; continue it with resume_pipeline_run.
+    server restart shows as interrupted; continue it with resume_pipeline_run. With the Turso state backend it
+    also lists each stage's verdict per attempt.
     """
     from pydantic_agents.core.pipeline_jobs import get_run
 
@@ -432,6 +433,10 @@ async def check_pipeline_status(run_id: str) -> str:
         line += f"Completed at: {dt.strftime('%Y-%m-%d %H:%M:%S')}\n"
         elapsed = run.get("elapsed_seconds", 0)
         line += f"Elapsed: {elapsed:.1f}s\n"
+    from pydantic_agents.core.adapters.stage_events import stage_event_summary
+
+    # Per-stage verdicts and retries, from the Turso audit log (empty with the disk backend).
+    line += await asyncio.to_thread(stage_event_summary, str(run.get("project") or ""), run_id)
     return line
 
 
@@ -1109,6 +1114,12 @@ def create_http_app() -> Any:
             "MCP_AUTH_TOKEN is not set: /mcp and /sse accept unauthenticated requests. "
             "Set it on any shared or cluster deployment; /mcp/admin stays fail-closed regardless."
         )
+
+    from pydantic_agents.core.healthcheck import validate_state_backend
+
+    # Cheap and local (no network): say at startup when checkpoints will not survive a restart.
+    for problem in validate_state_backend():
+        logger.warning("Checkpoint storage: %s", problem)
 
     worker_streamable = mcp.streamable_http_app()
     admin_streamable = mcp_admin.streamable_http_app()

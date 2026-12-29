@@ -37,7 +37,11 @@ class TursoStateRepository(StateRepositoryPort):
         self._conn = db.conn
         self._lock = db.lock
         self._closed = False
-        ensure_schema(db, _SCHEMA, _INDEX)
+        try:
+            ensure_schema(db, _SCHEMA, _INDEX)
+        except BaseException:
+            self.close()  # give the reference back, or the file stays open for good
+            raise
 
     def save(self, run_id: str, stage: str, state: PipelineState) -> None:
         data = state.model_dump_json()
