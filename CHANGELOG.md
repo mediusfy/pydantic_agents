@@ -419,6 +419,7 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `create_http_app()` gives each app its own Streamable HTTP session managers. FastMCP keeps one per server and its `run()` works only once, so a second app in the same process failed at startup with "can only be called once per instance". That made `test_http_app_auth_and_admin_isolation` fail whenever another test had built the app first (sequential `pytest tests`, as the nightly QA runs it). Each app's lifespan runs the managers its own routes use. New tests `test_create_http_app_can_start_more_than_once` and `test_two_apps_built_before_either_starts_each_serve_mcp` (#126).
 - A pipeline run cut off by a server shutdown (a rollout or a pod deletion) is stored as `interrupted`, not
   `cancelled`, so `sre_autopilot` resumes it from its checkpoints. Only `cancel_pipeline_run` (new
   `pipeline_jobs.cancel_run`) ends a run as `cancelled`. Found by the live AP-36 restart check.
