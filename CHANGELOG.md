@@ -235,6 +235,9 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- `sre` prompt describes the stack the platform runs (k3s on OCI arm64 and Hetzner x86_64, Terraform via
+  Atlantis, Helm via ArgoCD, SOPS secrets, self-hosted Prometheus/Loki/Grafana) instead of Crossplane and
+  multi-region failover, which the platform does not use, and no longer tells the agent to rotate credentials itself (#128).
 - `database` and `devops` prompts no longer require a `query_history` call before any work (it only sees entries
   logged earlier in the same run, so a first attempt always got nothing) or a `log_activity` call after every step;
   they lose the `documentation` tool category (`update_documentation`, the PDF reader), since their docs belong in
