@@ -57,7 +57,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
-      - run: uv sync --frozen --no-build --no-install-project --extra dev --extra vector
+      # turso: without it every Turso test is skipped by importorskip, and they rotted unseen (see CHANGELOG).
+      - run: uv sync --frozen --no-build --no-install-project --extra dev --extra vector --extra turso
       # -n auto: one pytest-xdist worker per CPU (4 on a standard runner).
       - run: uv run --frozen --no-build --no-sync pytest tests -q -n auto
         env:

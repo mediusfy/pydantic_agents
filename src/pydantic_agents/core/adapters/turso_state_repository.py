@@ -1,13 +1,11 @@
 import logging
-import os
-import threading
 import time
 
 from pydantic import ValidationError
 
 from pydantic_agents.core.adapters.state_repository import StateRepositoryPort
+from pydantic_agents.core.adapters.turso_db import close_state_db, ensure_schema, open_state_db, state_db_path
 from pydantic_agents.core.models.core import PipelineState
-from pydantic_agents.core.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -32,27 +30,14 @@ class TursoStateRepository(StateRepositoryPort):
     """
 
     def __init__(self, project_name: str, db_path: str | None = None):
-        try:
-            import turso
-        except ImportError as e:  # pragma: no cover - exercised only without the extra
-            raise RuntimeError(
-                "state_backend='turso' requires the 'turso' extra: pip install pydantic-agents[turso]"
-            ) from e
-
         self.project_name = project_name
-        if db_path is None:
-            directory = os.path.join(str(settings.checkpoint_dir), project_name)
-            os.makedirs(directory, exist_ok=True)
-            db_path = os.path.join(directory, "state.db")
-        self.db_path = db_path
-
-        # A single connection shared across callers; the lock serialises access.
-        self._lock = threading.Lock()
-        self._conn = turso.connect(db_path)
-        with self._lock:
-            self._conn.execute(_SCHEMA)
-            self._conn.execute(_INDEX)
-            self._conn.commit()
+        self.db_path = db_path if db_path is not None else state_db_path(project_name)
+        # The connection and lock are shared with every other adapter on this file (see turso_db).
+        db = open_state_db(self.db_path)
+        self._conn = db.conn
+        self._lock = db.lock
+        self._closed = False
+        ensure_schema(db, _SCHEMA, _INDEX)
 
     def save(self, run_id: str, stage: str, state: PipelineState) -> None:
         data = state.model_dump_json()
@@ -103,5 +88,7 @@ class TursoStateRepository(StateRepositoryPort):
         return row[0] if row else None
 
     def close(self) -> None:
-        with self._lock:
-            self._conn.close()
+        """Give back this adapter's reference to the shared connection (closed when no adapter holds it)."""
+        if not self._closed:
+            self._closed = True
+            close_state_db(self.db_path)

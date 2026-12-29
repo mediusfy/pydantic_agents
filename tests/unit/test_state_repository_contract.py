@@ -12,8 +12,8 @@ BACKENDS = ["disk", "turso"]
 
 @pytest.fixture
 def make_repo(tmp_path, monkeypatch):
+    # One shared settings object: both repositories (and turso_db.state_db_path) read checkpoint_dir from it.
     monkeypatch.setattr("pydantic_agents.core.adapters.state_repository.settings.checkpoint_dir", str(tmp_path))
-    monkeypatch.setattr("pydantic_agents.core.adapters.turso_state_repository.settings.checkpoint_dir", str(tmp_path))
 
     def _make(backend: str, project: str = "proj"):
         if backend == "turso":

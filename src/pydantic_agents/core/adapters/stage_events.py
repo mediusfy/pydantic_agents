@@ -1,10 +1,9 @@
 import abc
 import logging
-import os
-import threading
 import time
 from dataclasses import dataclass
 
+from pydantic_agents.core.adapters.turso_db import close_state_db, ensure_schema, open_state_db, state_db_path
 from pydantic_agents.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -54,19 +53,12 @@ class TursoStageEventRecorder(StageEventRecorderPort):
     """Appends stage events to the project's embedded Turso database (same file as checkpoints)."""
 
     def __init__(self, project_name: str, db_path: str | None = None):
-        import turso
-
-        if db_path is None:
-            directory = os.path.join(str(settings.checkpoint_dir), project_name)
-            os.makedirs(directory, exist_ok=True)
-            db_path = os.path.join(directory, "state.db")
-        self.db_path = db_path
-        self._lock = threading.Lock()
-        self._conn = turso.connect(db_path)
-        with self._lock:
-            self._conn.execute(_SCHEMA)
-            self._conn.execute(_INDEX)
-            self._conn.commit()
+        self.db_path = db_path if db_path is not None else state_db_path(project_name)
+        db = open_state_db(self.db_path)
+        self._conn = db.conn
+        self._lock = db.lock
+        self._closed = False
+        ensure_schema(db, _SCHEMA, _INDEX)
 
     def record(self, run_id: str, stage: str, attempt: int, verdict: str, duration_ms: int, detail: str = "") -> None:
         try:
@@ -90,8 +82,10 @@ class TursoStageEventRecorder(StageEventRecorderPort):
         return [StageEvent(*row) for row in rows]
 
     def close(self) -> None:
-        with self._lock:
-            self._conn.close()
+        """Give back this adapter's reference to the shared connection (closed when no adapter holds it)."""
+        if not self._closed:
+            self._closed = True
+            close_state_db(self.db_path)
 
 
 def build_stage_event_recorder(project_name: str) -> StageEventRecorderPort:

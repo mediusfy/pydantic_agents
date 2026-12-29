@@ -8,8 +8,8 @@ PORT  ?= 8080
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Sync the venv with dev + vector extras (uv)
-	uv sync --extra dev --extra vector
+install: ## Sync the venv with dev + vector + turso extras (uv)
+	uv sync --extra dev --extra vector --extra turso
 
 lint: ## ruff check (same scope as CI)
 	uv run ruff check src tests scripts
