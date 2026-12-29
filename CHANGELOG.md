@@ -411,6 +411,10 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- The coding pipeline wrote its artifacts to `./generated-app` under the working directory and ignored
+  `OUTPUT_DIR`, which the CTO gate markers and `run_existing_code` already honoured. In the cluster that put them on
+  the pod's own disk instead of the state volume. `PipelineConfig.output_dir()` now defaults to `OUTPUT_DIR`, and the
+  completion messages name the real directory. Found by rehearsing the AP-36 kill-and-resume check locally.
 - `test_a_mixed_load_completes_and_leaks_nothing` failed now and then in CI: its 0.05 s timeout left a healthy 10 ms
   fake run too little room on a busy runner, so a healthy call timed out. The timeout is now 0.25 s.
 - `TestExistingCodePipelineIntegration` failed when run alone or after the registration test cleared the registry on
