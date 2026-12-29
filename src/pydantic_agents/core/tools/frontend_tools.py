@@ -19,6 +19,8 @@ _MAX_OUTPUT_CHARS = 16_000
 # configs written next to the component import from it through a ``node_modules`` link, so nothing is installed or
 # fetched at validation time.
 DEFAULT_FRONTEND_NODE_MODULES = "/usr/local/lib/node_modules"
+# Names in the temp dir the validator itself writes; a component may not take them.
+_RESERVED_NAMES = frozenset({"node_modules", "eslint.config.mjs", "tsconfig.json"})
 FRONTEND_PACKAGES = ("eslint", "eslint-plugin-vue", "typescript", "typescript-eslint", "vue", "vue-tsc")
 
 # ESLint 9+ refuses to run without a flat config, and cannot parse a .vue file without eslint-plugin-vue: with no config
@@ -92,6 +94,8 @@ async def validate_frontend_code(file_name: str, source_code: str) -> str:
         'VALIDATION UNAVAILABLE: ...' when this machine has no frontend toolchain, which says nothing about the code.
     """
     node_modules = _frontend_node_modules()
+    if Path(file_name).parts[:1] and Path(file_name).parts[0] in _RESERVED_NAMES:
+        return f"VALIDATION FAILED: {file_name!r} is reserved for the validator's own config; rename the component."
     with tempfile.TemporaryDirectory() as temp_dir:
         try:
             filepath = str(safe_write(temp_dir, file_name, source_code))

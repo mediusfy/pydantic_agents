@@ -87,4 +87,7 @@ def test_main_writes_the_filtered_config(tmp_path: Path) -> None:
     assert [p["label"] for p in written["providers"]] == ["docs"]
     assert main(["eval_config.py", "nope", str(CONFIG), str(target)]) == 1
     assert main(["eval_config.py", "[", str(CONFIG), str(target)]) == 1
+    assert main(["eval_config.py", "docs", str(tmp_path / "missing.yaml"), str(target)]) == 1
+    (tmp_path / "empty.yaml").write_text("")
+    assert main(["eval_config.py", "docs", str(tmp_path / "empty.yaml"), str(target)]) == 1
     assert main(["eval_config.py"]) == 2

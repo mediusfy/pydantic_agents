@@ -97,3 +97,11 @@ async def test_lint_errors_survive_a_type_checker_that_could_not_run(frontend_to
         result = await frontend_tools.validate_frontend_code("Button.vue", "<template/>")
     assert result.startswith("VALIDATION FAILED:\nLinter Errors:\nlint err")
     assert "type check did not run: VALIDATION UNAVAILABLE" in result
+
+
+async def test_the_validators_own_file_names_are_refused(frontend_toolchain):
+    for name in ("tsconfig.json", "eslint.config.mjs", "node_modules/Button.vue"):
+        with patch("asyncio.create_subprocess_exec", AsyncMock()) as spawn:
+            result = await frontend_tools.validate_frontend_code(name, "<template/>")
+        assert result.startswith("VALIDATION FAILED") and "reserved" in result, name
+        spawn.assert_not_awaited()
