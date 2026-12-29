@@ -2034,6 +2034,16 @@ openapi-pydantic==0.6.0 \
     --hash=sha256:11f3ac6ad41521fc156381ec587246b0c0ecea523bd9565ed74d3e7fac9d91cd \
     --hash=sha256:8bd6d548a250da37db96f461bcd52b3468e8834ad7d6db14b00a6b2ebbd163a3
     # via fastmcp-slim
+openfeature-provider-ofrep==0.3.0 \
+    --hash=sha256:7d12cba212a863aa837fa56019281e19c484cf922c5962a24dc041eda32d0672 \
+    --hash=sha256:aab6f08a56008b338b24de1c180130db902df7d5b702ed37e961e2f1ad73e0fb
+    # via pydantic-agents (pyproject.toml)
+openfeature-sdk==0.11.0 \
+    --hash=sha256:117bdd8f742bbf9e433816e63f4eaf6db48ab64409855b6d5eb79f686b67e16c \
+    --hash=sha256:3e59e4943e6a9077de722da110ebfb0efe0e9510c63185a10931807a82fb4b55
+    # via
+    #   pydantic-agents (pyproject.toml)
+    #   openfeature-provider-ofrep
 opentelemetry-api==1.45.1 \
     --hash=sha256:aa38ed19bcc084ba42782a73255b3582283eced7ad6dddbd6695189e69adfb75 \
     --hash=sha256:b31553efa588ae44bc306f863c785c5333a9ecc091248c6ee68b4b6c87fdedfb
@@ -3120,6 +3130,7 @@ requests==2.34.2 \
     #   langchain-community
     #   langsmith
     #   logfire
+    #   openfeature-provider-ofrep
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
     #   pydantic-ai-slim
