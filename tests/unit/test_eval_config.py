@@ -80,6 +80,12 @@ def test_a_provider_without_a_label_is_skipped() -> None:
     assert filter_config(cfg, ".*")["providers"] == [{"label": "a"}]
 
 
+def test_empty_sections_are_handled() -> None:
+    assert filter_config({"providers": [{"label": "a"}], "tests": None}, "a")["tests"] == []
+    with pytest.raises(ValueError):
+        filter_config({"providers": None}, "a")
+
+
 def test_main_writes_the_filtered_config(tmp_path: Path) -> None:
     target = tmp_path / "out.yaml"
     assert main(["eval_config.py", "docs", str(CONFIG), str(target)]) == 0

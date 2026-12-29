@@ -23,13 +23,14 @@ DEFAULT_TARGET = ".promptfoo-filtered.yaml"
 def filter_config(config: dict[str, Any], agent_regex: str) -> dict[str, Any]:
     """The config with only the providers whose label matches ``agent_regex`` and the tests that use them."""
     pattern = re.compile(f"^(?:{agent_regex})$")
-    providers = [p for p in config.get("providers", []) if "label" in p and pattern.match(str(p["label"]))]
+    all_providers = config.get("providers") or []
+    providers = [p for p in all_providers if "label" in p and pattern.match(str(p["label"]))]
     labels = {p["label"] for p in providers}
     if not labels:
-        known = ", ".join(str(p.get("label")) for p in config.get("providers", []))
+        known = ", ".join(str(p.get("label")) for p in all_providers)
         raise ValueError(f"no provider label matches {agent_regex!r}; labels: {known}")
     tests = []
-    for test in config.get("tests", []):
+    for test in config.get("tests") or []:
         named = test.get("providers")
         if named is None:  # a test without providers: runs against every provider, so against these
             tests.append(test)
