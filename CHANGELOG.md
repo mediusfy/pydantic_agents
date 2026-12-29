@@ -20,8 +20,10 @@ fresh **Unreleased** section above it.
   since tool schemas are resent on every request.
 - Eval cases for the eight agents that had none: `frontend`, `database`, `devops`, `docs`, `sre`, `test_eng`, `ux`
   and `planner`, each with deterministic checks first and one rubric.
-- `make eval AGENT=review` (or `AGENT='review|security'`) runs only those agents' cases; `REPEAT=3` runs each case
-  three times so a flaky case can be told from a regression.
+- `make eval AGENT=review` (or `AGENT='review|security'`) runs only those agents' cases from a config that
+  `scripts/eval_config.py` writes (promptfoo 0.128's `--filter-providers` rejects any test naming a provider it
+  dropped); `REPEAT=3` runs each case three times so a flaky case can be told from a regression.
+  `tests/unit/test_eval_config.py` fails when a case names a provider with no entry or an agent has no case.
 - Feature flags and A/B variants through OpenFeature (`openfeature-sdk` + the OFREP provider) against the
   self-hosted flagd (infrastructure `docs/deploy-versioning.md`). Set `FLAGD_OFREP_URL` and list experiment keys in
   `EXPERIMENT_FLAGS`: each agent call evaluates them once per run (targetingKey = run id), only uses flags tagged
@@ -102,6 +104,13 @@ fresh **Unreleased** section above it.
   three different root causes, and that only the third is storage-shaped — so Turso must not be pointed at
   pgvector. Tickets AP-102 through AP-110. Of those, AP-110 is implemented in full by this change, and AP-102 and
   AP-105 in part — see the `### Fixed
+- `validate_frontend_code` rejected every component: ESLint 9 has no default config and cannot parse `.vue` files
+  alone, and `vue-tsc` on a bare file had no DOM/ES libs and no `vue` types. It now writes a flat ESLint config
+  (`eslint-plugin-vue` essential + `typescript-eslint`) and a strict `tsconfig.json` next to the component and links
+  the toolchain's `node_modules`; the image installs `eslint-plugin-vue`, `typescript-eslint` and `vue`, pinned.
+  The type check also runs when lint passes (a clean lint returned `SUCCESS` unchecked). With no toolchain it
+  returns `VALIDATION UNAVAILABLE`, and the frontend prompt returns the files then instead of an empty "blocked"
+  artifact, which is what a live eval got on 2026-12-29. `image-smoke` checks a valid and a broken component.
 - The planner is told which capabilities exist (grouped by agent, read from the registry, without its own `plan` /
   `planning`), and an output validator sends back a plan that `plan_and_execute` could not run: an unknown or
   planner capability, a blank or repeated task id, or a dependency that is missing, on itself or circular

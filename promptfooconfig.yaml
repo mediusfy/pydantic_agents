@@ -53,6 +53,52 @@ providers:
     config:
       agent: service_engineer
       pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: frontend
+    config:
+      agent: frontend
+      pythonExecutable: .venv/bin/python
+      # 225 s in the 2026-12-29 live run (it validates and fixes its component in a loop).
+      timeout_seconds: 420
+      timeout: 480000
+  - id: file://evals/provider.py
+    label: database
+    config:
+      agent: database
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: devops
+    config:
+      agent: devops
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: docs
+    config:
+      agent: docs
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: sre
+    config:
+      agent: sre
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: test_eng
+    config:
+      agent: test_eng
+      pythonExecutable: .venv/bin/python
+      # 289 s in the 2026-12-29 live run, above the 240 s default.
+      timeout_seconds: 420
+      timeout: 480000
+  - id: file://evals/provider.py
+    label: ux
+    config:
+      agent: ux
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: planner
+    config:
+      agent: planner
+      pythonExecutable: .venv/bin/python
 
 defaultTest:
   options:

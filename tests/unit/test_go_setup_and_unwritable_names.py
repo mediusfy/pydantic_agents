@@ -110,12 +110,13 @@ async def test_validate_frontend_code_returns_a_failure_for_invalid_names(name):
     spawn.assert_not_awaited()
 
 
-async def test_validate_frontend_code_still_runs_the_linter_for_a_good_name():
+async def test_validate_frontend_code_still_runs_the_linter_for_a_good_name(frontend_toolchain):
     proc = MagicMock(returncode=0, communicate=AsyncMock(return_value=(b"", b"")))
     with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)) as spawn:
         result = await frontend_tools.validate_frontend_code("components/Button.vue", "<template><b/></template>")
 
     assert result == "SUCCESS"
-    inner = unwrap_sandbox_command(spawn.await_args.args)
-    assert inner[:3] == ("npx", "--no-install", "eslint")
-    assert inner[3].endswith("components/Button.vue")
+    lint, tsc = (unwrap_sandbox_command(call.args) for call in spawn.await_args_list)
+    assert lint[:3] == ("npx", "--no-install", "eslint")
+    assert lint[3].endswith("components/Button.vue")
+    assert tsc[:4] == ("npx", "--no-install", "vue-tsc", "--noEmit")

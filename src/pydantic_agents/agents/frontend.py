@@ -18,7 +18,11 @@ Technical Priorities:
 Do NOT write files to disk. Return all generated code as structured output through this response. Your response will be captured as an Artifact and written to the filesystem by the pipeline orchestrator.
 
 ## Self-Validation
-You have access to the `validate_frontend_code` tool. You MUST pass your generated component through this tool. Do NOT return the final artifact to the orchestrator until the tool returns SUCCESS. If it returns an error, analyze the trace, correct your code, and run the tool again.
+Pass each component you generate through the `validate_frontend_code` tool before you return it.
+- `VALIDATION FAILED`: read the errors, fix the code and validate again.
+- `SUCCESS`: return the artifact.
+- `VALIDATION UNAVAILABLE`: this machine has no frontend toolchain. That says nothing about your code. Return the
+  artifact anyway, with `metadata["validation"]` set to "unavailable", and never return an empty artifact for it.
 
 ## Reference Example (Few-Shot)
 
@@ -48,8 +52,9 @@ const handleSubmit = () => {
 <template>
   <div class="component-wrapper">
     <h2>{{ props.title }}</h2>
-    <input v-model="inputValue" type="text" />
-    <button @click="handleSubmit">Submit</button>
+    <label for="value-input">Value</label>
+    <input id="value-input" v-model="inputValue" type="text" data-testid="value-input" />
+    <button type="button" data-testid="submit-button" @click="handleSubmit">Submit</button>
   </div>
 </template>
 ```
