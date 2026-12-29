@@ -135,12 +135,39 @@ def test_all_turso_adapters_share_one_connection_so_writes_never_hit_database_is
     assert TursoCheckpointSaver("proj").get_tuple({"configurable": {"thread_id": "run7", "checkpoint_ns": ""}})
 
 
-def test_close_state_db_reopens_on_next_use(tmp_path, monkeypatch):
+def test_the_connection_closes_only_when_the_last_holder_gives_it_back(tmp_path, monkeypatch):
     pytest.importorskip("turso")
     monkeypatch.setattr(settings, "checkpoint_dir", tmp_path)
     path = state_db_path("proj")
     first = open_state_db(path)
-    assert open_state_db(path) is first
+    assert open_state_db(path) is first  # two references
     close_state_db(path)
-    close_state_db(path)  # closing twice is harmless
+    assert open_state_db(path) is first  # still open: one reference was left (now two again)
+    close_state_db(path)
+    close_state_db(path)  # last reference: closed
+    close_state_db(path)  # an extra close is ignored
     assert open_state_db(path) is not first
+    close_state_db(path)
+
+
+def test_closing_one_adapter_leaves_the_others_working(tmp_path, monkeypatch):
+    pytest.importorskip("turso")
+    from pydantic_agents.core.adapters.stage_events import TursoStageEventRecorder
+    from pydantic_agents.core.adapters.turso_state_repository import TursoStateRepository
+
+    monkeypatch.setattr(settings, "checkpoint_dir", tmp_path)
+    repo = TursoStateRepository("proj")
+    recorder = TursoStageEventRecorder("proj")
+    saver = TursoCheckpointSaver("proj")
+
+    repo.close()
+    repo.close()  # a second close does not give back another adapter's reference
+    recorder.record("r", "ba", 0, "ok", 1)
+    assert len(recorder.list_events("r")) == 1
+    _put(saver, "r")
+
+    recorder.close()
+    saver.close()
+    saver.close()
+    assert open_state_db(saver.db_path).conn is not saver._db.conn  # the last close closed it
+    close_state_db(saver.db_path)

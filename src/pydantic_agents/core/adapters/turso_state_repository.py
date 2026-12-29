@@ -36,6 +36,7 @@ class TursoStateRepository(StateRepositoryPort):
         db = open_state_db(self.db_path)
         self._conn = db.conn
         self._lock = db.lock
+        self._closed = False
         ensure_schema(db, _SCHEMA, _INDEX)
 
     def save(self, run_id: str, stage: str, state: PipelineState) -> None:
@@ -87,5 +88,7 @@ class TursoStateRepository(StateRepositoryPort):
         return row[0] if row else None
 
     def close(self) -> None:
-        """Close the shared connection for this file (every other adapter on it must be done)."""
-        close_state_db(self.db_path)
+        """Give back this adapter's reference to the shared connection (closed when no adapter holds it)."""
+        if not self._closed:
+            self._closed = True
+            close_state_db(self.db_path)

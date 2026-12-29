@@ -57,6 +57,7 @@ class TursoStageEventRecorder(StageEventRecorderPort):
         db = open_state_db(self.db_path)
         self._conn = db.conn
         self._lock = db.lock
+        self._closed = False
         ensure_schema(db, _SCHEMA, _INDEX)
 
     def record(self, run_id: str, stage: str, attempt: int, verdict: str, duration_ms: int, detail: str = "") -> None:
@@ -81,8 +82,10 @@ class TursoStageEventRecorder(StageEventRecorderPort):
         return [StageEvent(*row) for row in rows]
 
     def close(self) -> None:
-        """Close the shared connection for this file (every other adapter on it must be done)."""
-        close_state_db(self.db_path)
+        """Give back this adapter's reference to the shared connection (closed when no adapter holds it)."""
+        if not self._closed:
+            self._closed = True
+            close_state_db(self.db_path)
 
 
 def build_stage_event_recorder(project_name: str) -> StageEventRecorderPort:

@@ -401,11 +401,13 @@ fresh **Unreleased** section above it.
 - Turso adapters on the same `state.db` (checkpoint repository, stage-event recorder, and now the LangGraph saver)
   each opened their own pyturso connection. pyturso does not wait on a lock: a write on one connection while another
   holds a transaction fails at once with `database is locked` (reproduced). `core/adapters/turso_db.py` now hands out
-  one connection and lock per file for the whole process.
+  one connection and lock per file for the whole process, reference-counted so one adapter's `close()` does not
+  close the file under the others.
 - The Turso tests never ran in CI: the test job did not install the `turso` extra, so `importorskip("turso")` skipped
   them, and `test_stage_events.py` had gone stale (gate stubs missing the `verification` argument, and the real
   `go build` verifier running on the stub's code). The CI test job and `make install` now install `turso`, and
-  the test stubs the verifier and expects its `verifier` event.
+  the test stubs the verifier and expects its `verifier` event, and writes its artifacts under `tmp_path` instead of
+  `./generated-app` (now gitignored).
 - `make eval`: every case after an agent's first failed at once with "Connection error". promptfoo runs each
   `call_api` in a new event loop, and the agent's model client kept connections bound to the first one
   (`Event loop is closed`). `evals/provider.py` now runs all agent work on one long-lived loop. Found by the

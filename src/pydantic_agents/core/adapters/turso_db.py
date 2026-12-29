@@ -4,6 +4,11 @@ A project's ``state.db`` holds checkpoints, stage events and LangGraph threads, 
 adapters. pyturso connections to the same file do not wait for each other: a write on a second connection while
 the first has an open transaction fails at once with ``database is locked``. So every adapter in the process goes
 through the same connection and the same lock, taken from this registry, instead of opening its own.
+
+Each adapter holds one reference: ``open_state_db`` takes it and ``close_state_db`` gives it back, and the connection
+closes when the last holder gives its reference back. So one adapter's ``close()`` never closes the file under another.
+Adapters that are never closed keep their file open for the life of the process, which is what the server wants
+(one ``state.db`` per project) and is bounded by the number of projects.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ class SharedTursoDB:
 
 
 _registry: dict[str, SharedTursoDB] = {}
+_refcounts: dict[str, int] = {}
 _registry_lock = threading.Lock()
 
 
@@ -49,13 +55,17 @@ def _import_turso() -> Any:
 
 
 def open_state_db(db_path: str) -> SharedTursoDB:
-    """Return the process-wide connection for ``db_path``, opening it on first use."""
+    """Take a reference to the process-wide connection for ``db_path``, opening it on first use.
+
+    Give it back with ``close_state_db`` once, when the caller is done.
+    """
     key = os.path.realpath(db_path)
     with _registry_lock:
         db = _registry.get(key)
         if db is None:
             db = SharedTursoDB(path=db_path, conn=_import_turso().connect(db_path), lock=threading.RLock())
             _registry[key] = db
+        _refcounts[key] = _refcounts.get(key, 0) + 1
         return db
 
 
@@ -68,9 +78,14 @@ def ensure_schema(db: SharedTursoDB, *statements: str) -> None:
 
 
 def close_state_db(db_path: str) -> None:
-    """Close and forget the connection for ``db_path``; every adapter using it must be done with it."""
+    """Give back one reference to ``db_path``'s connection; the last one closes it. Unknown paths are ignored."""
     key = os.path.realpath(db_path)
     with _registry_lock:
+        remaining = _refcounts.get(key, 0) - 1
+        if remaining > 0:
+            _refcounts[key] = remaining
+            return
+        _refcounts.pop(key, None)
         db = _registry.pop(key, None)
     if db is not None:
         with db.lock:

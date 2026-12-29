@@ -241,6 +241,7 @@ class TursoCheckpointSaver(DiskCheckpointSaver):
 
         self.db_path = db_path if db_path is not None else state_db_path(project_name)
         self._db = open_state_db(self.db_path)
+        self._closed = False
         ensure_schema(self._db, _THREADS_SCHEMA, _THREADS_INDEX)
         super().__init__(project_name)
 
@@ -270,6 +271,14 @@ class TursoCheckpointSaver(DiskCheckpointSaver):
         with self._db.lock:
             self._db.conn.execute("DELETE FROM langgraph_threads WHERE thread_id = ?", (thread_id,))
             self._db.conn.commit()
+
+    def close(self) -> None:
+        """Give back this saver's reference to the shared connection (closed when no adapter holds it)."""
+        from pydantic_agents.core.adapters.turso_db import close_state_db
+
+        if not self._closed:
+            self._closed = True
+            close_state_db(self.db_path)
 
     def _latest_thread_id(self) -> str | None:
         with self._db.lock:

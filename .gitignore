@@ -24,6 +24,7 @@ telemetry.jsonl
 
 # run state the pipeline and its tests write into the working directory
 .claw-checkpoints/
+generated-app/
 
 # temporary files `make lock-check` leaves behind when the compile step fails
 .requirements.lock.*

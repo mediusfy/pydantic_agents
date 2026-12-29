@@ -18,6 +18,8 @@ from pydantic_agents.core.verifier import CheckResult, VerificationReport  # noq
 def turso_backend(tmp_path, monkeypatch):
     monkeypatch.setattr("pydantic_agents.core.adapters.stage_events.settings.checkpoint_dir", str(tmp_path / "ckpt"))
     monkeypatch.setattr("pydantic_agents.core.adapters.stage_events.settings.state_backend", "turso")
+    # The pipeline writes its artifacts under output_dir (default ./generated-app): keep them out of the checkout.
+    monkeypatch.setattr("pydantic_agents.core.adapters.stage_events.settings.output_dir", str(tmp_path / "out"))
     monkeypatch.setattr(handler, "_sync_memory_after_pipeline", lambda: None)
 
     async def fake_stage(stage_name, agent_name, prompt, span_attrs=None):  # noqa: ARG001
