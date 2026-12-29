@@ -411,6 +411,8 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `test_a_mixed_load_completes_and_leaks_nothing` failed now and then in CI: its 0.05 s timeout left a healthy 10 ms
+  fake run too little room on a busy runner, so a healthy call timed out. The timeout is now 0.25 s.
 - `TestExistingCodePipelineIntegration` failed when run alone or after the registration test cleared the registry on
   the same xdist worker (`Agent 'service_engineer' not registered`), because `registry.run` checks registration before
   the patched `get()`. The class now registers the agents itself.
