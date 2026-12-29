@@ -14,6 +14,13 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- The LangGraph coding pipeline records stage events too (roadmap phase 5, AP-37): each node (ba, advisory,
+  implementation, quality_gate, merge) writes one `pipeline_stage_events` row with its verdict (`ok`, `no_stories`,
+  `approved`/`rejected`, `passed`/`failed`, or `error` when the node caught an exception), duration and a short
+  detail (gate feedback, failure trace). Attempts number the implementation pass, from 0, as in the existing-code
+  pipeline. `check_pipeline_status` appends the run's latest 20 events, so retries and gate verdicts are visible
+  without a shell. All of it is a no-op with `STATE_BACKEND=disk` (the default), and a failed read or write never
+  breaks a run or a status call.
 - `STATE_BACKEND=turso` now covers the LangGraph coding pipeline (roadmap phase 5, AP-37): `TursoCheckpointSaver`
   keeps each LangGraph thread as a row of `langgraph_threads` in the project's `state.db`, next to the stage
   checkpoints and stage events, instead of a `<thread_id>__langgraph.ckpt` file. It stores the same payload as

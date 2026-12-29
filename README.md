@@ -207,8 +207,10 @@ Prerequisites and caveats for enabling it in the cluster:
   Turso Sync) is not set up yet and is tracked in AP-36.
 - **Single writer.** One process should own a project's `state.db`; do not run several
   replicas against the same file.
-- **Stage events** (retries and quality-gate verdicts per run) are only recorded with the
-  `turso` backend. Query them with `TursoStageEventRecorder(project).list_events(run_id)`.
+- **Stage events** (each stage's verdict per attempt, retries and gate feedback) are only recorded with the
+  `turso` backend, by both the LangGraph coding pipeline and the existing-code pipeline.
+  `check_pipeline_status(run_id)` shows the latest 20 for a pipeline run; for everything, use
+  `TursoStageEventRecorder(project).list_events(run_id)`.
 - **Secrets.** Embedded mode needs none. If Turso Sync is added later, its URL/auth token must
   come from a SOPS-managed secret in the Helm release, never plaintext in values or this repo.
 - **Rollback.** Unset `STATE_BACKEND` (or set `disk`); existing runs on the other backend are

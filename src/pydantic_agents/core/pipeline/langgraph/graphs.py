@@ -4,6 +4,11 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from pydantic_agents.core.adapters.agents import AgentProviderPort
+from pydantic_agents.core.adapters.stage_events import (
+    NullStageEventRecorder,
+    StageEventRecorderPort,
+    build_stage_event_recorder,
+)
 from pydantic_agents.core.models.core import PipelineState
 from pydantic_agents.core.pipeline.config import BLUEPRINTS, PipelineConfig
 
@@ -23,6 +28,7 @@ from .routing import (
     route_after_quality_gate,
     route_retry,
 )
+from .stage_events import recorded
 
 _STAGE_ORDER = ("ba", "advisory", "implementation", "quality_gate")
 
@@ -44,11 +50,17 @@ def build_implementation_subgraph(
     config: PipelineConfig,
     provider: AgentProviderPort,
     checkpointer: MemorySaver | None = None,
+    events: StageEventRecorderPort | None = None,
 ) -> Any:
+    events = events if events is not None else NullStageEventRecorder()
     workflow = StateGraph(PipelineState)
 
-    workflow.add_node("implementation", _async_node(implementation_node, config, provider))
-    workflow.add_node("quality_gate", _async_node(quality_gate_node, config, provider))
+    workflow.add_node(
+        "implementation", recorded("implementation", _async_node(implementation_node, config, provider), events)
+    )
+    workflow.add_node(
+        "quality_gate", recorded("quality_gate", _async_node(quality_gate_node, config, provider), events)
+    )
     workflow.add_node("retry_or_exit", _noop)
 
     workflow.add_edge(START, "implementation")
@@ -87,18 +99,22 @@ def _add_stage_nodes(
     config: PipelineConfig,
     provider: AgentProviderPort,
     wanted: set[str],
+    events: StageEventRecorderPort | None = None,
 ) -> None:
-    """Register only the stage nodes present in ``wanted`` (plus ``merge``)."""
+    """Register only the stage nodes present in ``wanted`` (plus ``merge``), each recording its stage event."""
+    events = events if events is not None else NullStageEventRecorder()
     if "ba" in wanted:
-        workflow.add_node("ba", _async_node(ba_node, config, provider))
+        workflow.add_node("ba", recorded("ba", _async_node(ba_node, config, provider), events))
     if "advisory" in wanted:
-        workflow.add_node("advisory", _async_node(advisory_node, config, provider))
+        workflow.add_node("advisory", recorded("advisory", _async_node(advisory_node, config, provider), events))
     if "implementation" in wanted:
         # Subgraph inherits the parent graph's checkpointer at runtime when compiled without its own.
-        workflow.add_node("implementation", build_implementation_subgraph(config, provider))
+        workflow.add_node("implementation", build_implementation_subgraph(config, provider, events=events))
     if "quality_gate" in wanted:
-        workflow.add_node("quality_gate", _async_node(quality_gate_node, config, provider))
-    workflow.add_node("merge", _async_node(merge_node, config))
+        workflow.add_node(
+            "quality_gate", recorded("quality_gate", _async_node(quality_gate_node, config, provider), events)
+        )
+    workflow.add_node("merge", recorded("merge", _async_node(merge_node, config), events))
 
 
 def _top_level_chain(wanted: set[str]) -> list[str]:
@@ -139,7 +155,7 @@ def build_full_graph(
     use_checkpoint = checkpointer if checkpointer is not None else build_checkpoint_saver(config.project)
 
     workflow = StateGraph(PipelineState)
-    _add_stage_nodes(workflow, config, provider, wanted)
+    _add_stage_nodes(workflow, config, provider, wanted, events=build_stage_event_recorder(config.project))
 
     if is_single_step:
         target = next((s for s in _STAGE_ORDER if s in wanted), "ba")
