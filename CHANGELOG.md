@@ -419,6 +419,9 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- A pipeline run cut off by a server shutdown (a rollout or a pod deletion) is stored as `interrupted`, not
+  `cancelled`, so `sre_autopilot` resumes it from its checkpoints. Only `cancel_pipeline_run` (new
+  `pipeline_jobs.cancel_run`) ends a run as `cancelled`. Found by the live AP-36 restart check.
 - CTO gate (AP-109): a timeout with no decision was reported as a rejection, and an answer was deleted from its
   marker before it was saved anywhere, so a crash or restart before the advisory checkpoint lost it and the resumed
   run asked again. The poller now returns no decision on a timeout and the run fails as "timed out"; a consumed

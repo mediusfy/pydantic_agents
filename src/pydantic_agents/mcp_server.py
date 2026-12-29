@@ -553,15 +553,13 @@ async def cancel_pipeline_run(run_id: str) -> str:
     already done (completed, failed, or already cancelled), reports its
     current status.
     """
-    from pydantic_agents.core.pipeline_jobs import PIPELINE_RUNS, get_run
+    from pydantic_agents.core.pipeline_jobs import PIPELINE_RUNS, cancel_run, get_run
 
     run = PIPELINE_RUNS.get(run_id) or await get_run(run_id)
     if not run:
         return f"No pipeline run found with id '{run_id}'."
 
-    task = run.get("_task")
-    if task and not task.done():
-        task.cancel()
+    if cancel_run(run_id):
         return f"Cancellation sent for run '{run_id}'."
     return f"Run '{run_id}' is already {run['status']}. No cancellation needed."
 

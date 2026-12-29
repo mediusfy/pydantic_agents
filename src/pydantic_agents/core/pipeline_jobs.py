@@ -9,6 +9,10 @@ to the ``pipeline_runs`` table (``core/run_store.py``, best-effort), so after a 
 a run and reports one that was in flight as ``interrupted``; ``resume_pipeline_run`` restarts it from its
 checkpoints.
 
+A task cancelled by ``cancel_run`` (the admin ``cancel_pipeline_run`` tool) ends ``cancelled``. Any other
+cancellation is the server shutting down (a rollout or a pod deletion cancels the tasks still running), so the run
+ends ``interrupted`` and ``sre_autopilot`` or ``resume_pipeline_run`` can pick it up again.
+
 A run's final status comes from the pipeline's final state, not from "execute() returned": ``completed`` only
 when the gates approved, ``failed`` with the failure report otherwise (no stories, CTO rejection, retries
 exhausted, or an exception).
@@ -48,6 +52,18 @@ STATUS_INTERRUPTED = "interrupted"
 _INTERRUPTED_ERROR = "The server restarted while this run was in flight. Use resume_pipeline_run to continue it."
 # A stored in-flight row last written before this moment was cut off by a restart: no task of this process owns it.
 PROCESS_STARTED_AT = datetime.now(UTC)
+
+
+def cancel_run(run_id: str) -> bool:
+    """Cancel a live run on request. Returns False when the run has no live task in this process. The request is
+    recorded on the run first, so the task's cancellation is stored as ``cancelled`` and not as ``interrupted``."""
+    run = PIPELINE_RUNS.get(run_id)
+    task = (run or {}).get("_task")
+    if run is None or task is None or task.done():
+        return False
+    run["_cancel_requested"] = True
+    task.cancel()
+    return True
 
 
 async def set_run_status(run_id: str, status: str, **fields: Any) -> None:
@@ -172,8 +188,14 @@ async def _run_pipeline_in_background(run_id: str, project_name: str, requiremen
             pipeline = build_pipeline(config)
             final_state = await pipeline.execute()
         except asyncio.CancelledError:
-            run["status"] = "cancelled"
-            run["error"] = "Task was cancelled"
+            if run.get("_cancel_requested"):
+                run["status"] = "cancelled"
+                run["error"] = "Task was cancelled"
+            else:
+                # Nobody asked: the server is shutting down. Leave the run resumable from its checkpoints.
+                logger.warning("Pipeline run %s was cut off by a server shutdown; storing it as interrupted", run_id)
+                run["status"] = STATUS_INTERRUPTED
+                run["error"] = _INTERRUPTED_ERROR
             # Re-raise so the asyncio task is marked cancelled, not completed.
             raise
         except Exception as e:
@@ -184,7 +206,8 @@ async def _run_pipeline_in_background(run_id: str, project_name: str, requiremen
             run["status"], run["result"], run["error"] = _outcome(project_name, final_state)
         finally:
             elapsed = time.time() - start_time
-            run["completed_at"] = datetime.now(UTC).isoformat()
+            if run["status"] != STATUS_INTERRUPTED:
+                run["completed_at"] = datetime.now(UTC).isoformat()
             run["elapsed_seconds"] = elapsed
             # Shielded: a cancelled task must still record that it was cancelled.
             await asyncio.shield(run_store.save_run(run_id, run))
