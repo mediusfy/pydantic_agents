@@ -1,3 +1,5 @@
+from collections import Counter
+
 from pydantic import BaseModel, Field
 
 
@@ -37,7 +39,7 @@ def plan_problems(plan: Plan, capabilities: set[str] | frozenset[str]) -> list[s
     ids = [t.id for t in plan.tasks]
     if any(not i.strip() for i in ids):
         problems.append("every task needs a non-empty id")
-    duplicates = sorted({i for i in ids if ids.count(i) > 1})
+    duplicates = sorted(i for i, n in Counter(ids).items() if n > 1)
     if duplicates:
         problems.append(f"task ids must be unique; repeated: {', '.join(duplicates)}")
     known = set(ids)

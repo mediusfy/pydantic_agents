@@ -90,3 +90,10 @@ async def test_the_type_check_finds_the_component_under_a_symlinked_temp_dir(fro
     tsconfig = seen["tsconfig"]
     assert isinstance(tsconfig, dict)
     assert tsconfig["include"] == ["Button.vue"]
+
+
+async def test_lint_errors_survive_a_type_checker_that_could_not_run(frontend_toolchain):
+    with patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=[_proc(1, b"lint err"), FileNotFoundError()])):
+        result = await frontend_tools.validate_frontend_code("Button.vue", "<template/>")
+    assert result.startswith("VALIDATION FAILED:\nLinter Errors:\nlint err")
+    assert "type check did not run: VALIDATION UNAVAILABLE" in result

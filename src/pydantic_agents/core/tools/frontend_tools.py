@@ -115,6 +115,8 @@ async def validate_frontend_code(file_name: str, source_code: str) -> str:
             temp_dir, "compiler", "npx", "--no-install", "vue-tsc", "--noEmit", "-p", "tsconfig.json"
         )
         if tsc_rc is None:
+            if lint_rc != 0:  # real lint errors must not be hidden behind a type checker that could not run
+                return f"VALIDATION FAILED:\nLinter Errors:\n{lint_out}\n(type check did not run: {tsc_out})"
             return tsc_out
 
         failures = []

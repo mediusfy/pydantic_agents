@@ -362,7 +362,9 @@ async def test_validate_frontend_code_isolates_cwd_and_reaps_timeouts(monkeypatc
     hung_proc.reset_mock()
     with patch("asyncio.create_subprocess_exec", eslint_fail_then_tsc_hang):
         res_tsc_timeout = await frontend_tools.validate_frontend_code("Button.vue", "<template/>")
-    assert res_tsc_timeout == "VALIDATION FAILED: Compiler timed out."
+    # the lint errors are kept, with why the type check is missing
+    assert res_tsc_timeout.startswith("VALIDATION FAILED:\nLinter Errors:\nlint")
+    assert "Compiler timed out." in res_tsc_timeout
     hung_proc.kill.assert_called_once()
 
     # Case 5: missing npx binary handled cleanly
