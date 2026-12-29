@@ -125,11 +125,16 @@ def stage_event_summary(project_name: str, run_id: str, limit: int = 20) -> str:
         return ""
     if not os.path.exists(db_path):
         return ""
+    recorder: TursoStageEventRecorder | None = None
     try:
-        events = TursoStageEventRecorder(project_name, db_path=db_path).list_events(run_id)
+        recorder = TursoStageEventRecorder(project_name, db_path=db_path)
+        events = recorder.list_events(run_id)
     except Exception as e:
         logger.warning(f"Could not read stage events for run {run_id}: {e}")
         return ""
+    finally:
+        if recorder is not None:
+            recorder.close()  # give back its reference; every status call would otherwise add one
     if not events:
         return ""
     shown = events[-limit:]

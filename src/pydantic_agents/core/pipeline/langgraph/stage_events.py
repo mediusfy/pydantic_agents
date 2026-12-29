@@ -57,12 +57,17 @@ def recorded(stage: str, node: NodeFn, recorder: StageEventRecorderPort) -> Node
     """
 
     async def _node(state: PipelineState) -> dict[str, Any]:
-        start = time.time()
-        delta = await node(state)
-        verdict, detail = verdict_for(stage, state, delta)
+        start = time.monotonic()
         done = state.refinement_attempts
         attempt = done if stage == "implementation" else max(done - 1, 0)
-        recorder.record(state.run_id, stage, attempt, verdict, int((time.time() - start) * 1000), detail)
+        try:
+            delta = await node(state)
+        except BaseException as e:  # the nodes catch their own errors; this is a crash or a cancellation
+            detail = f"{type(e).__name__}: {e}"[:_DETAIL_MAX_CHARS]
+            recorder.record(state.run_id, stage, attempt, "error", int((time.monotonic() - start) * 1000), detail)
+            raise
+        verdict, detail = verdict_for(stage, state, delta)
+        recorder.record(state.run_id, stage, attempt, verdict, int((time.monotonic() - start) * 1000), detail)
         return delta
 
     return _node

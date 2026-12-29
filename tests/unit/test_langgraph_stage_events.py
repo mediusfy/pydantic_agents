@@ -68,6 +68,30 @@ async def test_recorded_numbers_the_gate_with_the_implementation_pass_it_checks(
     assert [(e[1], e[2]) for e in rec.events] == [("quality_gate", 1), ("ba", 0)]
 
 
+async def test_a_node_that_raises_records_an_error_and_reraises():
+    rec = _ListRecorder()
+
+    async def crash(_state):
+        raise RuntimeError("kaboom")
+
+    with pytest.raises(RuntimeError):
+        await recorded("merge", crash, rec)(_state(refinement_attempts=1))
+    assert rec.events == [("r1", "merge", 0, "error", "RuntimeError: kaboom")]
+
+
+def test_summary_gives_back_its_connection_reference(turso_dir):
+    import os
+
+    from pydantic_agents.core.adapters import turso_db
+
+    TursoStageEventRecorder("proj").record("r1", "ba", 0, "ok", 1)  # holds one reference (never closed)
+    key = os.path.realpath(turso_db.state_db_path("proj"))
+    before = turso_db._refcounts[key]
+    for _ in range(3):
+        assert stage_event_summary("proj", "r1")
+    assert turso_db._refcounts[key] == before
+
+
 async def test_recorded_records_the_attempt_before_the_node_ran():
     rec = _ListRecorder()
 
