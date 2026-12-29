@@ -48,6 +48,16 @@ class TestPipelineConfig:
         cfg = PipelineConfig(project="myproj")
         assert "myproj" in str(cfg.output_dir())
 
+    def test_output_dir_follows_the_output_dir_setting(self, tmp_path, monkeypatch):
+        # In the cluster OUTPUT_DIR points at the state volume; the coding pipeline must write there, not under
+        # the working directory (found rehearsing AP-36: artifacts landed in ./generated-app on the pod's disk).
+        from pydantic_agents.core.settings import settings
+
+        monkeypatch.setattr(settings, "output_dir", tmp_path / "out")
+        cfg = PipelineConfig(project="myproj")
+        assert cfg.output_dir() == tmp_path / "out" / "myproj"
+        assert cfg.output_dir(tmp_path / "other") == tmp_path / "other" / "myproj"
+
     def test_requirement_propagates_to_state(self):
         cfg = PipelineConfig(requirement="Build a payment service")
         assert cfg.requirement == "Build a payment service"

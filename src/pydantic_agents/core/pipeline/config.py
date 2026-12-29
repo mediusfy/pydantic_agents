@@ -153,5 +153,12 @@ class PipelineConfig:
                 self.framework,
             )
 
-    def output_dir(self, base: Path = Path("./generated-app")) -> Path:
+    def output_dir(self, base: Path | None = None) -> Path:
+        """Where this run's artifacts go: ``<base>/<project>``, with ``base`` defaulting to ``settings.output_dir``
+        (``OUTPUT_DIR``), so the coding pipeline writes where the CTO gate markers and run_existing_code output go:
+        on the state volume in the cluster, not under the process's working directory."""
+        if base is None:
+            from pydantic_agents.core.settings import settings
+
+            base = Path(settings.output_dir)
         return base / self.project
