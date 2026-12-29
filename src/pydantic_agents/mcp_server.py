@@ -705,7 +705,8 @@ async def scaffold_and_build_service(service_name: str, bounded_context: str, re
                 f"Error: Service '{service_name}' scaffolding pipeline did not pass gates ({reason}). "
                 "Unapproved artifacts were not written."
             )
-        return f"Service '{service_name}' scaffolding pipeline completed. Artifacts in generated-app/{service_name}/."
+        out = Path(settings.output_dir) / service_name
+        return f"Service '{service_name}' scaffolding pipeline completed. Artifacts in {out}/."
 
 
 # ── Vector DB Tools ────────────────────────────────

@@ -20,6 +20,7 @@ import re
 import time
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import logfire
@@ -29,6 +30,7 @@ from pydantic_agents.core.limits import run_id_var
 from pydantic_agents.core.models.core import PipelineState
 from pydantic_agents.core.pipeline.config import BLUEPRINTS, PipelineConfig
 from pydantic_agents.core.pipeline.factory import build_pipeline
+from pydantic_agents.core.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +139,8 @@ def _outcome(project_name: str, state: Any) -> tuple[str, str | None, str | None
     if state.approved:
         return (
             "completed",
-            f"Pipeline completed for project '{project_name}'. Artifacts written to generated-app/{project_name}/.",
+            f"Pipeline completed for project '{project_name}'. Artifacts written to "
+            f"{Path(settings.output_dir) / project_name}/.",
             None,
         )
     if state.failure_report is not None:
