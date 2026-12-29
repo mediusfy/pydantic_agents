@@ -14,6 +14,12 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Startup check `validate_state_backend` (roadmap phase 4, AP-36): in a Kubernetes pod, the server now logs a
+  warning at startup when `CHECKPOINT_DIR` is not on a mounted volume, because checkpoints and the Turso
+  `state.db` are then lost on every pod restart and `resume_pipeline_run` starts over. It also reports
+  `STATE_BACKEND=turso` without the `turso` extra. Local disk only (no network), so it runs in `create_http_app`;
+  it is also part of `run_startup_checks`. The chart mounts no volume there today, so expect the warning in the
+  cluster until it does.
 - The LangGraph coding pipeline records stage events too (roadmap phase 5, AP-37): each node (ba, advisory,
   implementation, quality_gate, merge) writes one `pipeline_stage_events` row with its verdict (`ok`, `no_stories`,
   `approved`/`rejected`, `passed`/`failed`, or `error` when the node caught an exception), duration and a short

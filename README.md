@@ -204,7 +204,8 @@ Prerequisites and caveats for enabling it in the cluster:
   `STATE_BACKEND=turso`.
 - **Persistence.** `state.db` lives under `CHECKPOINT_DIR`. Unless that path is on a volume,
   it is lost on pod restart, exactly like the disk backend. Surviving restarts (a PVC or
-  Turso Sync) is not set up yet and is tracked in AP-36.
+  Turso Sync) is not set up yet and is tracked in AP-36. In a pod, the server logs a
+  `Checkpoint storage:` warning at startup while `CHECKPOINT_DIR` is not on a mounted volume.
 - **Single writer.** One process should own a project's `state.db`; do not run several
   replicas against the same file.
 - **Stage events** (each stage's verdict per attempt, retries and gate feedback) are only recorded with the

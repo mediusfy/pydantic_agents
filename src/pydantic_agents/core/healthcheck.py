@@ -85,6 +85,44 @@ def validate_directories() -> list[str]:
     return errors
 
 
+def _mounted_volume(path: Path) -> Path | None:
+    """The nearest ancestor of ``path`` (itself included) that is a mount point other than ``/``, or None."""
+    for candidate in (path, *path.parents):
+        if candidate == Path(candidate.anchor):
+            return None
+        if os.path.ismount(candidate):
+            return candidate
+    return None
+
+
+def validate_state_backend() -> list[str]:
+    """Problems with where pipeline checkpoints are kept (``STATE_BACKEND`` and ``CHECKPOINT_DIR``).
+
+    - ``turso`` without the ``turso`` extra fails every checkpoint write.
+    - In a Kubernetes pod, a ``CHECKPOINT_DIR`` that is not on a mounted volume lives in the container's own
+      filesystem, so a pod restart loses every checkpoint (and the Turso ``state.db``): ``resume_pipeline_run``
+      then reruns the whole pipeline. Outside Kubernetes this is not checked, since a local disk persists.
+    """
+    errors: list[str] = []
+    if settings.state_backend == "turso":
+        try:
+            import turso  # noqa: F401
+        except ImportError:
+            errors.append("STATE_BACKEND=turso but the 'turso' extra (pyturso) is not installed")
+    if os.environ.get("KUBERNETES_SERVICE_HOST"):
+        try:
+            resolved = Path(settings.checkpoint_dir).resolve()
+            on_volume = _mounted_volume(resolved)
+        except OSError as e:
+            return [*errors, f"CHECKPOINT_DIR={settings.checkpoint_dir}: {e}"]
+        if on_volume is None:
+            errors.append(
+                f"CHECKPOINT_DIR ({resolved}) is not on a mounted volume: checkpoints are lost when the pod "
+                "restarts, so resume_pipeline_run starts the pipeline over. Mount a PersistentVolumeClaim there."
+            )
+    return errors
+
+
 def validate_database() -> list[str]:
     """Check pgvector database connectivity (async safe)."""
     errors: list[str] = []
@@ -136,6 +174,7 @@ def run_startup_checks() -> list[str]:
     errors: list[str] = []
     errors.extend(validate_api_keys())
     errors.extend(validate_directories())
+    errors.extend(validate_state_backend())
     errors.extend(validate_database())
     errors.extend(validate_telemetry())
     if errors:

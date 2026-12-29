@@ -1115,6 +1115,12 @@ def create_http_app() -> Any:
             "Set it on any shared or cluster deployment; /mcp/admin stays fail-closed regardless."
         )
 
+    from pydantic_agents.core.healthcheck import validate_state_backend
+
+    # Cheap and local (no network): say at startup when checkpoints will not survive a restart.
+    for problem in validate_state_backend():
+        logger.warning("Checkpoint storage: %s", problem)
+
     worker_streamable = mcp.streamable_http_app()
     admin_streamable = mcp_admin.streamable_http_app()
     worker_sse = mcp.sse_app()
