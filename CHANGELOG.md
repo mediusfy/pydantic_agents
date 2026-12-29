@@ -411,6 +411,9 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `TestExistingCodePipelineIntegration` failed when run alone or after the registration test cleared the registry on
+  the same xdist worker (`Agent 'service_engineer' not registered`), because `registry.run` checks registration before
+  the patched `get()`. The class now registers the agents itself.
 - A Turso adapter whose schema setup failed kept its reference to the shared `state.db` connection, so the file
   stayed open for the life of the process; it now gives it back. The last reference also closes the connection
   under the registry lock, so a concurrent open of the same file cannot reuse it mid-close (review follow-ups on #119).

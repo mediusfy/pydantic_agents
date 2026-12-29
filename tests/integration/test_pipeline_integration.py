@@ -699,6 +699,19 @@ class TestTelemetryIntegration:
 class TestExistingCodePipelineIntegration:
     """Verifies the existing-code modification pipeline chains correctly."""
 
+    @pytest.fixture(autouse=True)
+    def _agents_registered(self):
+        """registry.run looks the agent up before calling the patched get(): register them, so these tests do not
+        depend on another test having registered them first (they failed when run alone, or after
+        TestAgentRegistrationIntegration cleared the registry on the same worker)."""
+        import pydantic_agents.agents.registration as _reg
+
+        if "service_engineer" not in registry._agents:
+            registry._agents = {}
+            registry._cap_index = {}
+            _reg._registered = False
+            _reg.register_all_agents()
+
     @pytest.mark.asyncio
     async def test_pipeline_returns_result_without_errors(self, tmp_path, monkeypatch):
         """run_existing_code_pipeline with mocked agents must return a valid ExistingCodeResult."""
