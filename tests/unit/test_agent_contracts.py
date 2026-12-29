@@ -40,6 +40,11 @@ REQUEST_OVERHEAD_BUDGET: dict[str, int] = {
     "ux": 8_700,
 }
 
+# Output for agents whose output validators reject what TestModel generates from the schema alone.
+VALID_OUTPUT: dict[str, Any] = {
+    "planner": {"goal": "g", "tasks": [{"id": "t1", "capability": "review", "prompt": "p", "dependencies": []}]},
+}
+
 PROMPT = "Contract test: produce the smallest valid output."
 
 
@@ -108,7 +113,7 @@ def test_every_registered_agent_has_a_budget() -> None:
 async def test_agent_produces_its_output_type_offline(name: str) -> None:
     """The full guarded path yields a value of the agent's declared output type when the model answers validly."""
     agent = registry.get(name)
-    with agent.override(model=TestModel(call_tools=[])):
+    with agent.override(model=TestModel(call_tools=[], custom_output_args=VALID_OUTPUT.get(name))):
         result = await registry.run(name, PROMPT, timeout_seconds=10)
     assert _matches_output_type(result.output, agent.output_type), (
         f"{name}: got {type(result.output).__name__}, expected {agent.output_type}"

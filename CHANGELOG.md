@@ -101,7 +101,13 @@ fresh **Unreleased** section above it.
   that the context layer's missing trust boundary, the absent token budget and the run-state integrity gaps have
   three different root causes, and that only the third is storage-shaped — so Turso must not be pointed at
   pgvector. Tickets AP-102 through AP-110. Of those, AP-110 is implemented in full by this change, and AP-102 and
-  AP-105 in part — see the `### Fixed` entries below for exactly what remains open on each.
+  AP-105 in part — see the `### Fixed
+- The planner is told which capabilities exist (grouped by agent, read from the registry, without its own `plan` /
+  `planning`), and an output validator sends back a plan that `plan_and_execute` could not run: an unknown or
+  planner capability, a blank or repeated task id, or a dependency that is missing, on itself or circular
+  (`core/planning.plan_problems`). Before, the prompt named no capabilities, so invented ones failed only when their
+  task ran, after the earlier tasks had spent their tokens, and a bad dependency left the plan stuck.
+ entries below for exactly what remains open on each.
 - `agent_usage_summary(days=7, agent="")` MCP tool and `platform_metrics.usage_summary`: a read-only per-agent summary
   (runs, success rate, p50/p95 duration, input/output tokens, verdict passed/failed, last failure time) so an
   operator or agent can answer "how often do agents succeed, how long, at what cost" without psql. Decisions: the
