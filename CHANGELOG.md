@@ -110,7 +110,8 @@ fresh **Unreleased** section above it.
   the toolchain's `node_modules`; the image installs `eslint-plugin-vue`, `typescript-eslint` and `vue`, pinned.
   The type check also runs when lint passes (a clean lint returned `SUCCESS` unchecked). With no toolchain it
   returns `VALIDATION UNAVAILABLE`, and the frontend prompt returns the files then instead of an empty "blocked"
-  artifact, which is what a live eval got on 2026-12-29. `image-smoke` checks a valid and a broken component.
+  artifact, which is what a live eval got on 2026-12-29. `image-smoke` checks a valid and a broken component. The tsconfig path is computed against the resolved temp dir
+  (macOS `/var` -> `/private/var` made vue-tsc find no input).
 - The planner is told which capabilities exist (grouped by agent, read from the registry, without its own `plan` /
   `planning`), and an output validator sends back a plan that `plan_and_execute` could not run: an unknown or
   planner capability, a blank or repeated task id, or a dependency that is missing, on itself or circular

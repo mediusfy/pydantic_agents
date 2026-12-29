@@ -69,3 +69,24 @@ async def test_a_missing_type_checker_is_unavailable_not_a_lint_result(frontend_
     with patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=[_proc(0), FileNotFoundError("npx")])):
         result = await frontend_tools.validate_frontend_code("Button.vue", "<template/>")
     assert result.startswith("VALIDATION UNAVAILABLE") and "vue-tsc" in result
+
+
+async def test_the_type_check_finds_the_component_under_a_symlinked_temp_dir(frontend_toolchain, tmp_path, monkeypatch):
+    """macOS: TMPDIR sits under the /var -> /private/var link and safe_write returns the resolved path, so a relative
+    path computed against the unresolved temp dir pointed outside it ("TS18003: No inputs were found")."""
+    real = tmp_path / "real-tmp"
+    real.mkdir()
+    link = tmp_path / "link-tmp"
+    link.symlink_to(real, target_is_directory=True)
+    monkeypatch.setattr(frontend_tools.tempfile, "tempdir", str(link))
+    seen: dict[str, object] = {}
+
+    async def spawn(*_args, **kwargs):
+        seen["tsconfig"] = json.loads((Path(kwargs["cwd"]) / "tsconfig.json").read_text())
+        return _proc(0)
+
+    with patch("asyncio.create_subprocess_exec", spawn):
+        assert await frontend_tools.validate_frontend_code("Button.vue", "<template/>") == "SUCCESS"
+    tsconfig = seen["tsconfig"]
+    assert isinstance(tsconfig, dict)
+    assert tsconfig["include"] == ["Button.vue"]

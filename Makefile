@@ -88,13 +88,13 @@ clean: ## Remove caches and build artifacts
 
 # AGENT=review (or AGENT='review|security') runs only those providers' cases, from a config that
 # scripts/eval_config.py writes (promptfoo's --filter-providers rejects tests naming a dropped provider).
-# REPEAT=3 runs every case three times to tell a flaky case from a regression (promptfoo reports the pass rate).
+# --no-cache: a cached agent answer would hide a regression. REPEAT=3 runs every case three times to tell a flaky case from a regression (promptfoo reports the pass rate).
 AGENT  ?=
 REPEAT ?= 1
 eval: ## Run promptfoo agent evals (needs LITELLM_BASE_URL / LITELLM_VIRTUAL_KEY); AGENT=name, REPEAT=n
 ifneq ($(AGENT),)
 	uv run python scripts/eval_config.py '$(AGENT)'
-	promptfoo eval -c .promptfoo-filtered.yaml $(if $(filter-out 1,$(REPEAT)),--repeat $(REPEAT))
+	promptfoo eval --no-cache -c .promptfoo-filtered.yaml $(if $(filter-out 1,$(REPEAT)),--repeat $(REPEAT))
 else
-	promptfoo eval $(if $(filter-out 1,$(REPEAT)),--repeat $(REPEAT))
+	promptfoo eval --no-cache $(if $(filter-out 1,$(REPEAT)),--repeat $(REPEAT))
 endif

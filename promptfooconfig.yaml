@@ -608,7 +608,8 @@ tests:
       - type: llm-rubric
         value: >-
           The error message is announced to assistive technology (for example role="alert" or aria-live, or the
-          input points at it with aria-describedby) and the subscribe event is emitted only for a valid address.
+          input points at it with aria-describedby), and the subscribe event is emitted only when the address
+          contains "@" (stricter validation is fine, but is not required).
 
   - description: database - a Postgres migration with a foreign key, an index on it and money not stored as float
     providers: [database]

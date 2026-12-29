@@ -102,7 +102,8 @@ async def validate_frontend_code(file_name: str, source_code: str) -> str:
                 "VALIDATION UNAVAILABLE: the frontend toolchain (" + ", ".join(FRONTEND_PACKAGES) + ") is not "
                 "installed here, so the component was not checked. This is not an error in the code."
             )
-        relative = os.path.relpath(filepath, temp_dir)
+        # safe_write returns the resolved path; on macOS the temp dir sits under the /var -> /private/var link.
+        relative = os.path.relpath(filepath, os.path.realpath(temp_dir))
         Path(temp_dir, "node_modules").symlink_to(node_modules, target_is_directory=True)
         Path(temp_dir, "eslint.config.mjs").write_text(_ESLINT_CONFIG, encoding="utf-8")
         Path(temp_dir, "tsconfig.json").write_text(_tsconfig(relative), encoding="utf-8")
