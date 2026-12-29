@@ -35,7 +35,10 @@ def verdict_for(stage: str, state: PipelineState, delta: dict[str, Any]) -> tupl
         stories = delta.get("user_stories") or []
         return ("ok", f"{len(stories)} stories") if stories else ("no_stories", "")
     if stage == "advisory":
-        return ("approved", "") if delta.get("cto_approved") else ("rejected", "")
+        how = str((delta.get("advisory_results") or {}).get("cto_gate", ""))
+        if delta.get("cto_approved"):
+            return "approved", how
+        return ("timed_out" if how == "timed_out" else "rejected"), how
     if stage == "implementation":
         if isinstance(report, FailureReport):
             return "failed", _failure_detail(delta)

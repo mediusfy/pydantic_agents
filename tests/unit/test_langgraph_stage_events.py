@@ -41,6 +41,16 @@ def _runtime(source):
         ("ba", {"failure_report": _runtime("ba")}, ("error", "ba/runtime_error: boom")),
         ("advisory", {"cto_approved": True}, ("approved", "")),
         ("advisory", {"cto_approved": False}, ("rejected", "")),
+        (
+            "advisory",
+            {"cto_approved": False, "advisory_results": {"cto_gate": "timed_out"}},
+            ("timed_out", "timed_out"),
+        ),
+        (
+            "advisory",
+            {"cto_approved": True, "advisory_results": {"cto_gate": "env_override"}},
+            ("approved", "env_override"),
+        ),
         ("implementation", {"artifacts": [Artifact(agent_name="b", files={})]}, ("ok", "1 artifacts")),
         (
             "implementation",

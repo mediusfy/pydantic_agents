@@ -411,6 +411,12 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- CTO gate (AP-109): a timeout with no decision was reported as a rejection, and an answer was deleted from its
+  marker before it was saved anywhere, so a crash or restart before the advisory checkpoint lost it and the resumed
+  run asked again. The poller now returns no decision on a timeout and the run fails as "timed out"; a consumed
+  answer is saved as `.cto_decision.<run_id>` before the marker is deleted and is reused on resume; and how the gate
+  was passed, including `ORCHESTRATION_CTO_OVERRIDE`, is kept in `advisory_results["cto_gate"]` and in the stage
+  events.
 - The coding pipeline wrote its artifacts to `./generated-app` under the working directory and ignored
   `OUTPUT_DIR`, which the CTO gate markers and `run_existing_code` already honoured. In the cluster that put them on
   the pod's own disk instead of the state volume. `PipelineConfig.output_dir()` now defaults to `OUTPUT_DIR`, and the
