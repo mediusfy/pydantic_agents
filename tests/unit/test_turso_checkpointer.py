@@ -191,3 +191,26 @@ def test_disk_saver_copes_with_its_directory_disappearing(make_saver, monkeypatc
     assert saver.find_latest_run_id() is None
     assert DiskCheckpointSaver("proj").get_tuple({"configurable": {"thread_id": "t", "checkpoint_ns": ""}}) is None
     saver.close()  # a no-op for files, so callers can close either backend
+
+
+def test_a_failed_construction_gives_its_reference_back(tmp_path, monkeypatch):
+    import os
+
+    pytest.importorskip("turso")
+    from pydantic_agents.core.adapters import stage_events, turso_db, turso_state_repository
+    from pydantic_agents.core.adapters.stage_events import TursoStageEventRecorder
+    from pydantic_agents.core.adapters.turso_state_repository import TursoStateRepository
+
+    monkeypatch.setattr(settings, "checkpoint_dir", tmp_path)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("schema")
+
+    # The repository and recorder import ensure_schema by name; the saver looks it up on turso_db when built.
+    for module in (turso_db, stage_events, turso_state_repository):
+        monkeypatch.setattr(module, "ensure_schema", boom)
+    key = os.path.realpath(state_db_path("proj"))
+    for cls in (TursoStateRepository, TursoStageEventRecorder, TursoCheckpointSaver):
+        with pytest.raises(RuntimeError, match="schema"):
+            cls("proj")
+        assert key not in turso_db._refcounts and key not in turso_db._registry

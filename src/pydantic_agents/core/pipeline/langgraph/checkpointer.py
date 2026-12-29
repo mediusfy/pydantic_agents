@@ -250,8 +250,12 @@ class TursoCheckpointSaver(DiskCheckpointSaver):
         self.db_path = db_path if db_path is not None else state_db_path(project_name)
         self._db = open_state_db(self.db_path)
         self._closed = False
-        ensure_schema(self._db, _THREADS_SCHEMA, _THREADS_INDEX)
-        super().__init__(project_name)
+        try:
+            ensure_schema(self._db, _THREADS_SCHEMA, _THREADS_INDEX)
+            super().__init__(project_name)
+        except BaseException:
+            self.close()  # give the reference back, or the file stays open for good
+            raise
 
     def _write_payload(self, thread_id: str, payload: str) -> None:
         with self._db.lock:

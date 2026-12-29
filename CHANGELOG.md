@@ -411,6 +411,9 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- A Turso adapter whose schema setup failed kept its reference to the shared `state.db` connection, so the file
+  stayed open for the life of the process; it now gives it back. The last reference also closes the connection
+  under the registry lock, so a concurrent open of the same file cannot reuse it mid-close (review follow-ups on #119).
 - Turso adapters on the same `state.db` (checkpoint repository, stage-event recorder, and now the LangGraph saver)
   each opened their own pyturso connection. pyturso does not wait on a lock: a write on one connection while another
   holds a transaction fails at once with `database is locked` (reproduced). `core/adapters/turso_db.py` now hands out
