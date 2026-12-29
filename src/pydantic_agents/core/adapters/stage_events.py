@@ -11,7 +11,9 @@ from pydantic_agents.core.adapters.turso_db import (
     open_state_db,
     state_db_path,
 )
+from pydantic_agents.core.exceptions import PathTraversalError
 from pydantic_agents.core.settings import settings
+from pydantic_agents.core.utils import safe_path_join
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +119,10 @@ def stage_event_summary(project_name: str, run_id: str, limit: int = 20) -> str:
     """
     if settings.state_backend != "turso" or not project_name or not run_id:
         return ""
-    db_path = os.path.join(str(settings.checkpoint_dir), project_name, STATE_DB_FILENAME)
+    try:
+        db_path = str(safe_path_join(settings.checkpoint_dir, project_name, STATE_DB_FILENAME))
+    except PathTraversalError:
+        return ""
     if not os.path.exists(db_path):
         return ""
     try:

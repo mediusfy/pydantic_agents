@@ -147,6 +147,7 @@ def test_summary_is_empty_without_turso_a_db_or_events(turso_dir, monkeypatch):
     TursoStageEventRecorder("proj").record("other", "ba", 0, "ok", 5)
     assert stage_event_summary("proj", "r1") == ""  # no events for this run
     assert stage_event_summary("", "r1") == ""
+    assert stage_event_summary("../outside", "r1") == ""  # never resolves outside CHECKPOINT_DIR
     monkeypatch.setattr(settings, "state_backend", "disk")
     assert stage_event_summary("proj", "other") == ""
 
