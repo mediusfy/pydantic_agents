@@ -142,5 +142,16 @@ jobs:
           assert n > 0, n
           print('torch', torch.__version__, '| tools', n)"
           docker run --rm --entrypoint sh pydantic-agents:ci -c 'go version | grep -q go1.26 && bwrap --version && node --version && npx --no-install eslint --version && npx --no-install vue-tsc --version && npx --no-install vitest --version && rg --version | head -1'
+          # The frontend validator passes a valid Vue component and fails a broken one with the image's own toolchain
+          # (lint config, Vue types). SANDBOX_BACKEND=none: this checks the toolchain, not bwrap inside docker run.
+          docker run --rm -e SANDBOX_BACKEND=none --entrypoint python pydantic-agents:ci -c "
+          import asyncio
+          from pydantic_agents.core.tools.frontend_tools import validate_frontend_code as v
+          good = '<script setup lang=\"ts\">\nimport { ref } from \"vue\"\nconst n = ref(0)\n</script>\n<template><button data-testid=\"inc\" @click=\"n++\">{{ n }}</button></template>\n'
+          ok = asyncio.run(v('CounterButton.vue', good))
+          assert ok == 'SUCCESS', ok
+          bad = asyncio.run(v('CounterButton.vue', good.replace('ref(0)', 'ref<number>(\"x\")')))
+          assert bad.startswith('VALIDATION FAILED') and 'TS2' in bad, bad
+          print('frontend validator ok')"
           # Runs unprivileged (UID 10001), can write in /var/lib/pydantic-agents, and CANNOT write to read-only /opt/pydantic-agents.
           docker run --rm --entrypoint sh pydantic-agents:ci -c 'test "$(id -u)" = 10001 && touch generated-app.probe && rm generated-app.probe && ! touch /opt/pydantic-agents/ro.probe 2>/dev/null && git --version'

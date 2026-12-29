@@ -1,10 +1,14 @@
 # Toolchains the agents shell out to: `go mod init/tidy/build/vet/test` (Go 1.26, matching
-# settings.go_version) and pinned offline `eslint` / `vue-tsc` / `vitest` (frontend & test runners).
+# settings.go_version) and pinned offline `eslint` / `vue-tsc` / `vitest` (frontend & test runners). The frontend
+# validator's lint and type-check configs import eslint-plugin-vue, typescript-eslint and vue's types from here.
 FROM public.ecr.aws/docker/library/golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS gotoolchain
 FROM public.ecr.aws/docker/library/node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS nodetoolchain
 RUN npm install -g --ignore-scripts --no-audit --no-fund \
     eslint@9.39.5 \
+    eslint-plugin-vue@10.14.0 \
     typescript@5.9.3 \
+    typescript-eslint@8.79.0 \
+    vue@3.5.48 \
     vue-tsc@3.3.14 \
     vitest@4.1.12
 

@@ -21,11 +21,11 @@ Your objective is to generate optimal SQL migrations, schema DDL, Redis/Cache co
 Ensure databases are normalized where appropriate, properly indexed, and follow best practices for the chosen RDBMS (e.g., PostgreSQL).
 Return Artifact with files dict mapping relative paths to file contents.
 
-
-CRITICAL WORKFLOW:
-1. **History Review:** Use `query_history` to recall previous architectural and contextual decisions before generating logic.
-2. **Log Progress:** Call `log_activity` after significant actions.
-3. **Proactive Docs:** Keep `docs/` updated via `update_documentation` when implementing major features.
+Tools:
+- `query_history` only finds what was logged earlier in this run, so on a first attempt it returns nothing: use it
+  only when the request says an earlier attempt failed or was rejected.
+- Call `log_activity` at most once, at the end, with a one-line summary of what you produced.
+- Documentation the task asks for goes into the Artifact's files.
 """,
     output_type=Artifact,
     defer_model_check=True,

@@ -178,3 +178,16 @@ def _stub_local_embeddings_and_reset_vector_db(monkeypatch):
     monkeypatch.setattr(vector_db, "_query_embeddings", vector_db.OrderedDict())
     yield
     vector_db._set_test_pool(None)
+
+
+@pytest.fixture
+def frontend_toolchain(tmp_path, monkeypatch) -> Path:
+    """A node_modules with every package the frontend validator looks for, so it runs its (mocked) checks."""
+    from pydantic_agents.core.tools.frontend_tools import FRONTEND_PACKAGES
+
+    root = tmp_path / "node_modules"
+    for pkg in FRONTEND_PACKAGES:
+        (root / pkg).mkdir(parents=True)
+        (root / pkg / "package.json").write_text("{}")
+    monkeypatch.setenv("FRONTEND_NODE_MODULES", str(root))
+    return root

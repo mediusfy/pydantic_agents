@@ -18,8 +18,10 @@ AGENT_TOOL_CATEGORIES = {
     "ux": ["web", "search", "memory", "documentation", "a2a", "fs_read"],
     "planner": ["web", "search", "memory", "a2a", "planning", "fs_read"],
     "service_engineer": ["search", "memory", "a2a"],
-    "database": ["web", "search", "memory", "documentation", "a2a", "fs_read"],
-    "devops": ["web", "search", "config_validation", "memory", "documentation", "a2a", "fs_read"],
+    # database and devops return their docs inside the Artifact; "documentation" (update_documentation, a PDF reader)
+    # only added two tool schemas to every request.
+    "database": ["web", "search", "memory", "a2a", "fs_read"],
+    "devops": ["web", "search", "config_validation", "memory", "a2a", "fs_read"],
 }
 
 

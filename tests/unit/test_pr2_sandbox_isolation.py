@@ -238,7 +238,9 @@ def test_unwrap_sandbox_command_passthrough_when_not_bwrap():
 
 
 @pytest.mark.asyncio
-async def test_all_execution_tools_report_sandbox_unavailable_without_crashing(tmp_path, monkeypatch):
+async def test_all_execution_tools_report_sandbox_unavailable_without_crashing(
+    tmp_path, monkeypatch, frontend_toolchain
+):
     monkeypatch.setenv("SANDBOX_BACKEND", "bwrap")
     monkeypatch.setattr(sandbox.shutil, "which", lambda _n, **_kw: None)
 
@@ -310,7 +312,7 @@ async def test_init_and_tidy_handles_sandbox_error_on_tidy_step(tmp_path, monkey
 
 
 @pytest.mark.asyncio
-async def test_validate_frontend_code_isolates_cwd_and_reaps_timeouts(monkeypatch):
+async def test_validate_frontend_code_isolates_cwd_and_reaps_timeouts(monkeypatch, frontend_toolchain):
     monkeypatch.setenv("SANDBOX_BACKEND", "none")
     server_cwd = os.getcwd()
     observed_cwds: list[str] = []
@@ -360,7 +362,9 @@ async def test_validate_frontend_code_isolates_cwd_and_reaps_timeouts(monkeypatc
     hung_proc.reset_mock()
     with patch("asyncio.create_subprocess_exec", eslint_fail_then_tsc_hang):
         res_tsc_timeout = await frontend_tools.validate_frontend_code("Button.vue", "<template/>")
-    assert res_tsc_timeout == "VALIDATION FAILED: Compiler timed out."
+    # the lint errors are kept, with why the type check is missing
+    assert res_tsc_timeout.startswith("VALIDATION FAILED:\nLinter Errors:\nlint")
+    assert "Compiler timed out." in res_tsc_timeout
     hung_proc.kill.assert_called_once()
 
     # Case 5: missing npx binary handled cleanly
@@ -380,7 +384,15 @@ def test_dockerfile_pins_go_126_frontend_tools_bubblewrap_and_readonly_opt():
     digest = go_stage.split("@sha256:", 1)[1].split()[0]
     assert len(digest) == 64 and all(char in "0123456789abcdef" for char in digest)
     assert "bubblewrap" in dockerfile
-    for pkg in ("eslint@9.39.5", "typescript@5.9.3", "vue-tsc@3.3.14", "vitest@4.1.12"):
+    for pkg in (
+        "eslint@9.39.5",
+        "eslint-plugin-vue@10.14.0",
+        "typescript@5.9.3",
+        "typescript-eslint@8.79.0",
+        "vue@3.5.48",
+        "vue-tsc@3.3.14",
+        "vitest@4.1.12",
+    ):
         assert pkg in dockerfile
     assert "--ignore-scripts" in dockerfile
     assert "chmod -R a-w /opt/pydantic-agents" in dockerfile

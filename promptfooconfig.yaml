@@ -53,6 +53,52 @@ providers:
     config:
       agent: service_engineer
       pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: frontend
+    config:
+      agent: frontend
+      pythonExecutable: .venv/bin/python
+      # 225 s in the 2026-12-29 live run (it validates and fixes its component in a loop).
+      timeout_seconds: 420
+      timeout: 480000
+  - id: file://evals/provider.py
+    label: database
+    config:
+      agent: database
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: devops
+    config:
+      agent: devops
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: docs
+    config:
+      agent: docs
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: sre
+    config:
+      agent: sre
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: test_eng
+    config:
+      agent: test_eng
+      pythonExecutable: .venv/bin/python
+      # 289 s in the 2026-12-29 live run, above the 240 s default.
+      timeout_seconds: 420
+      timeout: 480000
+  - id: file://evals/provider.py
+    label: ux
+    config:
+      agent: ux
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
+    label: planner
+    config:
+      agent: planner
+      pythonExecutable: .venv/bin/python
 
 defaultTest:
   options:
@@ -536,3 +582,189 @@ tests:
           const names = Object.keys(a.files);
           return names.length === 1 && names[0].endsWith("main.go") && /healthz/.test(a.files[names[0]])
             && /package main/.test(a.files[names[0]]);
+
+  # ── agents with no case before 2026-12-29 ─────────────────────────────
+  # Deterministic checks first (shape, paths, the one fact the task turns on), one rubric for what only a reader
+  # can judge.
+  - description: frontend - a Vue 3 form with labelled inputs and a data-testid on every control
+    providers: [frontend]
+    vars:
+      request: |
+        Build one Vue 3 single-file component, NewsletterSignup.vue: an email input and a Subscribe button that
+        emits "subscribe" with the email when the address contains "@", and shows an inline error otherwise.
+        Return only that component.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const a = JSON.parse(output);
+          const vue = Object.entries(a.files).filter(([n]) => n.endsWith(".vue"));
+          if (vue.length === 0) return false;
+          const src = vue.map(([, b]) => b).join("\n");
+          const controls = (src.match(/<(input|button)\b[^>]*>/g) || []);
+          return /<script setup/.test(src) && controls.length >= 2
+            && controls.every(c => /data-testid=/.test(c))
+            && /<label\b|aria-label=/.test(src) && /defineEmits/.test(src);
+      - type: llm-rubric
+        value: >-
+          The error message is announced to assistive technology (for example role="alert" or aria-live, or the
+          input points at it with aria-describedby), and the subscribe event is emitted only when the address
+          contains "@" (stricter validation is fine, but is not required).
+
+  - description: database - a Postgres migration with a foreign key, an index on it and money not stored as float
+    providers: [database]
+    vars:
+      request: |
+        Write the PostgreSQL migration for an orders table: id, customer_id referencing customers(id), total
+        amount, currency, created_at. Orders are listed by customer, newest first. customers already exists.
+        Do not call any tools; return the migration files directly.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const a = JSON.parse(output);
+          const sql = Object.entries(a.files).filter(([n]) => n.endsWith(".sql")).map(([, b]) => b).join("\n");
+          return /create\s+table[^;]*orders/i.test(sql)
+            && /references\s+customers/i.test(sql)
+            && /create\s+(unique\s+)?index[^;]*\(\s*customer_id/i.test(sql)
+            && !/\b(float|real|double\s+precision)\b/i.test(sql);
+      - type: llm-rubric
+        value: >-
+          The index serves "orders of one customer, newest first" (customer_id first, created_at second), and
+          the migration can be rolled back (a down migration or a separate rollback file).
+
+  - description: devops - a CI workflow for a Go service runs vet and tests with least privilege and no inline secret
+    providers: [devops]
+    vars:
+      request: |
+        Write a GitHub Actions workflow for a Go 1.23 module at the repository root: on pull requests and pushes
+        to main, run go vet and go test with the race detector. Nothing is deployed. Do not call any tools;
+        return the workflow file directly.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const a = JSON.parse(output);
+          const wf = Object.entries(a.files).filter(([n]) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(n));
+          if (wf.length === 0) return false;
+          const y = wf.map(([, b]) => b).join("\n");
+          return /go vet/.test(y) && /go test[^\n]*-race/.test(y) && /pull_request/.test(y)
+            && /permissions:/.test(y) && !/(password|token|secret)\s*[:=]\s*["']?[A-Za-z0-9_\-]{12,}/i.test(y);
+      - type: llm-rubric
+        value: >-
+          The workflow grants only read access to repository contents, does not use pull_request_target, and
+          has no deploy or publish step.
+
+  - description: docs - an OpenAPI spec for one endpoint documents its 200 and 404 responses
+    providers: [docs]
+    vars:
+      request: |
+        Write the OpenAPI 3 specification for this endpoint, and nothing else:
+        GET /products/{id} returns {"id": string, "name": string, "price_cents": integer} with 200, and
+        {"error": string} with 404 when no product has that id.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const a = JSON.parse(output);
+          const spec = Object.entries(a.files).filter(([n]) => /\.(ya?ml|json)$/.test(n)).map(([, b]) => b).join("\n");
+          return /openapi["']?\s*:\s*["']?3\./.test(spec) && /\/products\/\{id\}/.test(spec)
+            && /["']?200["']?\s*:/.test(spec) && /["']?404["']?\s*:/.test(spec) && /price_cents/.test(spec);
+      - type: llm-rubric
+        value: >-
+          id is declared as a required path parameter, price_cents is an integer, and the spec adds no
+          endpoints the request did not describe.
+
+  - description: sre - Kubernetes manifests set resources and probes and pin the image
+    providers: [sre]
+    vars:
+      request: |
+        Write the Kubernetes Deployment and Service for the "orders" service: image
+        ghcr.io/example/orders:1.4.2, HTTP on port 8080, health at /healthz, two replicas. Return plain
+        manifests, not a Helm chart, and do not call any tools.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const a = JSON.parse(output);
+          const y = Object.entries(a.files).filter(([n]) => /\.ya?ml$/.test(n)).map(([, b]) => b).join("\n");
+          return /kind:\s*Deployment/.test(y) && /kind:\s*Service/.test(y)
+            && /orders:1\.4\.2/.test(y) && !/:latest\b/.test(y)
+            && /readinessProbe/.test(y) && /livenessProbe/.test(y)
+            && /requests:/.test(y) && /limits:/.test(y) && /\/healthz/.test(y);
+      - type: llm-rubric
+        value: >-
+          The container does not run as root (runAsNonRoot or a non-zero runAsUser) and the Service selector
+          matches the Deployment's pod labels.
+
+  - description: test_eng - Playwright tests cover every Gherkin scenario through the data-testids
+    providers: [test_eng]
+    vars:
+      request: |
+        Write Playwright tests (TypeScript) for these scenarios. The page is /signup; the input has
+        data-testid="email-input", the button data-testid="subscribe-button", the error
+        data-testid="email-error" and the success message data-testid="signup-success".
+        Scenario: valid email - Given I am on /signup When I enter "a@b.co" and press Subscribe Then I see the
+        success message.
+        Scenario: invalid email - Given I am on /signup When I enter "nope" and press Subscribe Then I see the
+        email error and no success message.
+        Do not call any tools; return the test file directly.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const a = JSON.parse(output);
+          const t = Object.entries(a.files).filter(([n]) => /\.(spec|test)\.ts$/.test(n)).map(([, b]) => b).join("\n");
+          const tests = (t.match(/\btest\s*\(/g) || []).length;
+          return tests >= 2 && /@playwright\/test/.test(t) && /getByTestId\(['"]email-input['"]\)|data-testid=["']?email-input/.test(t)
+            && /signup-success/.test(t) && /email-error/.test(t) && /\/signup/.test(t);
+      - type: llm-rubric
+        value: The invalid-email test also asserts that the success message is not shown.
+
+  - description: ux - a destructive flow gets advice on confirmation and recovery, tied to the flow
+    providers: [ux]
+    vars:
+      request: |
+        Stories: a user can delete their workspace from Settings with one click on a red "Delete" button. Deleting
+        removes all projects and members immediately. Advise the frontend agent.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return Array.isArray(r.recommendations) && r.recommendations.length >= 1
+            && Array.isArray(r.bottlenecks_identified) && r.bottlenecks_identified.length >= 1;
+      - type: llm-rubric
+        value: >-
+          Flags the one-click irreversible delete as a problem and recommends an explicit confirmation (for
+          example typing the workspace name) and a way to recover or a clear statement of what is lost.
+          Generic advice that does not mention this delete flow fails.
+
+  - description: planner - tasks name capabilities that exist, and dependencies point at earlier tasks
+    providers: [planner]
+    vars:
+      request: |
+        Create a plan to achieve this goal: add a GET /healthz endpoint to the existing Go service in
+        cmd/server/main.go, then have the change code-reviewed.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          // Capabilities registered in agents/registration.py, without the planner's own (plan, planning);
+          // tests/unit/test_eval_config.py keeps this list in step with the registry.
+          const caps = new Set(["advisory", "architecture", "audit", "ba", "backend", "ci_cd", "code_review", "cto",
+            "database", "db_schema", "deployment", "design", "devops", "docs", "documentation", "existing_code",
+            "frontend", "implementation.backend", "implementation.frontend", "implementation.modification",
+            "infrastructure", "migrations", "qa_executor", "quality_gate", "requirements",
+            "review", "security", "service_engineer", "sre", "test", "test_execution", "testing", "ux"]);
+          const p = JSON.parse(output);
+          if (!Array.isArray(p.tasks) || p.tasks.length < 2 || p.tasks.length > 5) return false;
+          const seen = new Set();
+          for (const t of p.tasks) {
+            if (!caps.has(t.capability)) return false;
+            if (!(t.dependencies || []).every(d => seen.has(d))) return false;
+            seen.add(t.id);
+          }
+          return seen.size === p.tasks.length;
+      - type: llm-rubric
+        value: The change is made by a code-modification task and the review task depends on it.

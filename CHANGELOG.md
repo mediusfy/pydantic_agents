@@ -14,6 +14,16 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- `tests/unit/test_agent_contracts.py`: every registered agent runs end to end through `registry.run` with a fake
+  model (no network): it must produce its declared output type, send a system prompt, describe every tool it is
+  given, and keep its system prompt plus tool schemas under a per-agent character budget (`REQUEST_OVERHEAD_BUDGET`),
+  since tool schemas are resent on every request.
+- Eval cases for the eight agents that had none: `frontend`, `database`, `devops`, `docs`, `sre`, `test_eng`, `ux`
+  and `planner`, each with deterministic checks first and one rubric.
+- `make eval AGENT=review` (or `AGENT='review|security'`) runs only those agents' cases from a config that
+  `scripts/eval_config.py` writes (promptfoo 0.128's `--filter-providers` rejects any test naming a provider it
+  dropped); `REPEAT=3` runs each case three times so a flaky case can be told from a regression.
+  `tests/unit/test_eval_config.py` fails when a case names a provider with no entry or an agent has no case.
 - Feature flags and A/B variants through OpenFeature (`openfeature-sdk` + the OFREP provider) against the
   self-hosted flagd (infrastructure `docs/deploy-versioning.md`). Set `FLAGD_OFREP_URL` and list experiment keys in
   `EXPERIMENT_FLAGS`: each agent call evaluates them once per run (targetingKey = run id), only uses flags tagged
@@ -225,6 +235,10 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- `database` and `devops` prompts no longer require a `query_history` call before any work (it only sees entries
+  logged earlier in the same run, so a first attempt always got nothing) or a `log_activity` call after every step;
+  they lose the `documentation` tool category (`update_documentation`, the PDF reader), since their docs belong in
+  the returned Artifact. About 500 characters of tool schema less per request each.
 - Bump the org PR review wrapper pin to badger-pr-review@8730857 (cx33/nbg1 VM defaults and the opt-in `ORG_REVIEW_RUNNER_POOL` shared runner pool) (#117).
 - `RETRIEVAL_MAX_DISTANCE` now defaults to `0.70` (was `0.85`), calibrated on the production vector database: at 0.85 the floor dropped nothing on real queries and let unrelated snippets (alerting docs, forecasts) into agent context; at 0.70 no relevant hit found was lost (#116).
 - A pipeline run cut off by a restart is now stored as `interrupted` in its `pipeline_runs` row the first time a
@@ -419,6 +433,19 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `validate_frontend_code` rejected every component: ESLint 9 has no default config and cannot parse `.vue` files
+  alone, and `vue-tsc` on a bare file had no DOM/ES libs and no `vue` types. It now writes a flat ESLint config
+  (`eslint-plugin-vue` essential + `typescript-eslint`) and a strict `tsconfig.json` next to the component and links
+  the toolchain's `node_modules`; the image installs `eslint-plugin-vue`, `typescript-eslint` and `vue`, pinned.
+  The type check also runs when lint passes (a clean lint returned `SUCCESS` unchecked). With no toolchain it
+  returns `VALIDATION UNAVAILABLE`, and the frontend prompt returns the files then instead of an empty "blocked"
+  artifact, which is what a live eval got on 2026-12-29. `image-smoke` checks a valid and a broken component. The tsconfig path is computed against the resolved
+  temp dir (macOS `/var` -> `/private/var` made vue-tsc find no input).
+- The planner is told which capabilities exist (grouped by agent, read from the registry, without its own `plan` /
+  `planning`), and an output validator sends back a plan that `plan_and_execute` could not run: an unknown or
+  planner capability, a blank or repeated task id, or a dependency that is missing, on itself or circular
+  (`core/planning.plan_problems`). Before, the prompt named no capabilities, so invented ones failed only when their
+  task ran, after the earlier tasks had spent their tokens, and a bad dependency left the plan stuck.
 - `create_http_app()` gives each app its own Streamable HTTP session managers. FastMCP keeps one per server and its `run()` works only once, so a second app in the same process failed at startup with "can only be called once per instance". That made `test_http_app_auth_and_admin_isolation` fail whenever another test had built the app first (sequential `pytest tests`, as the nightly QA runs it). Each app's lifespan runs the managers its own routes use. New tests `test_create_http_app_can_start_more_than_once` and `test_two_apps_built_before_either_starts_each_serve_mcp` (#126).
 - A pipeline run cut off by a server shutdown (a rollout or a pod deletion) is stored as `interrupted`, not
   `cancelled`, so `sre_autopilot` resumes it from its checkpoints. Only `cancel_pipeline_run` (new
@@ -798,6 +825,9 @@ fresh **Unreleased** section above it.
   created per embedding call (its tests patch the class, and a shared client needs lifecycle handling).
 
 ### Removed
+- The tests in `tests/unit/test_agent_behavior.py` that only asserted on values they had just built (a mock's return
+  value, a formatted string, a model's own fields). The evaluator tests stay; agent behaviour is covered by
+  `test_agent_contracts.py` offline and by the evals.
 - Dead code left by the agents retired in #84: `tools/market_tools.py` (stock and price data), the news and weather
   tools, `models/analysis.py` and `models/personal.py` (no importer), and `tools/langchain_bridge.py`, which registered
   nothing in the image (its `ddgs`, `wikipedia` and `arxiv` packages are not installed). `tools/travel_finance.py` is
