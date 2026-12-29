@@ -115,9 +115,11 @@ class DiskCheckpointSaver(MemorySaver):
     def _iter_payloads(self) -> Iterator[tuple[str, str]]:
         """(label for logs, payload) for every stored thread."""
         d = self.checkpoint_dir
-        if not os.path.isdir(d):  # removed while the saver is alive
+        try:
+            names = os.listdir(d)
+        except FileNotFoundError:  # removed while the saver is alive
             return
-        for fname in os.listdir(d):
+        for fname in names:
             if not fname.endswith(_FILE_SUFFIX):
                 continue
             fpath = os.path.join(d, fname)
@@ -135,13 +137,12 @@ class DiskCheckpointSaver(MemorySaver):
 
     def _latest_thread_id(self) -> str | None:
         d = self.checkpoint_dir
-        if not os.path.isdir(d):  # removed while the saver is alive
+        try:
+            files = [f for f in os.listdir(d) if f.endswith(_FILE_SUFFIX)]
+            files.sort(key=lambda f: os.path.getmtime(os.path.join(d, f)), reverse=True)
+        except FileNotFoundError:  # the directory or a file was removed while the saver is alive
             return None
-        files = [f for f in os.listdir(d) if f.endswith(_FILE_SUFFIX)]
-        if not files:
-            return None
-        files.sort(key=lambda f: os.path.getmtime(os.path.join(d, f)), reverse=True)
-        return files[0][: -len(_FILE_SUFFIX)]
+        return files[0][: -len(_FILE_SUFFIX)] if files else None
 
     def _restore_text(self, label: str, payload: str) -> None:
         try:
@@ -221,6 +222,9 @@ class DiskCheckpointSaver(MemorySaver):
     def find_latest_run_id(self) -> str | None:
         """Most recently written thread id, or None."""
         return self._latest_thread_id()
+
+    def close(self) -> None:
+        """Release storage resources: nothing to do for files (the Turso saver gives back its connection)."""
 
 
 _THREADS_SCHEMA = """

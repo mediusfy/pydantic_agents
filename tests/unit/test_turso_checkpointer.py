@@ -189,4 +189,5 @@ def test_disk_saver_copes_with_its_directory_disappearing(make_saver, monkeypatc
     gone = str(tmp_path / "gone")
     monkeypatch.setattr(DiskCheckpointSaver, "checkpoint_dir", property(lambda _self: gone))
     assert saver.find_latest_run_id() is None
-    assert list(saver._iter_payloads()) == []
+    assert DiskCheckpointSaver("proj").get_tuple({"configurable": {"thread_id": "t", "checkpoint_ns": ""}}) is None
+    saver.close()  # a no-op for files, so callers can close either backend
