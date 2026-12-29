@@ -115,6 +115,8 @@ class DiskCheckpointSaver(MemorySaver):
     def _iter_payloads(self) -> Iterator[tuple[str, str]]:
         """(label for logs, payload) for every stored thread."""
         d = self.checkpoint_dir
+        if not os.path.isdir(d):  # removed while the saver is alive
+            return
         for fname in os.listdir(d):
             if not fname.endswith(_FILE_SUFFIX):
                 continue
@@ -133,6 +135,8 @@ class DiskCheckpointSaver(MemorySaver):
 
     def _latest_thread_id(self) -> str | None:
         d = self.checkpoint_dir
+        if not os.path.isdir(d):  # removed while the saver is alive
+            return None
         files = [f for f in os.listdir(d) if f.endswith(_FILE_SUFFIX)]
         if not files:
             return None
@@ -274,6 +278,7 @@ class TursoCheckpointSaver(DiskCheckpointSaver):
 
     def close(self) -> None:
         """Give back this saver's reference to the shared connection (closed when no adapter holds it)."""
+        # Imported here like open_state_db in __init__: the disk saver must not import the Turso adapters.
         from pydantic_agents.core.adapters.turso_db import close_state_db
 
         if not self._closed:

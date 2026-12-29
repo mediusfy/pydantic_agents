@@ -171,3 +171,22 @@ def test_closing_one_adapter_leaves_the_others_working(tmp_path, monkeypatch):
     saver.close()
     assert open_state_db(saver.db_path).conn is not saver._db.conn  # the last close closed it
     close_state_db(saver.db_path)
+
+
+@pytest.mark.parametrize("project", ["../outside", "/etc", "a/../../b"])
+def test_state_db_path_refuses_a_project_outside_checkpoint_dir(tmp_path, monkeypatch, project):
+    from pydantic_agents.core.exceptions import PathTraversalError
+
+    monkeypatch.setattr(settings, "checkpoint_dir", tmp_path / "ckpt")
+    with pytest.raises(PathTraversalError):
+        state_db_path(project)
+
+
+def test_disk_saver_copes_with_its_directory_disappearing(make_saver, monkeypatch, tmp_path):
+    saver = make_saver("disk")
+    _put(saver, "t")
+    # checkpoint_dir recreates the directory, so the guard only matters in the window after it: simulate that.
+    gone = str(tmp_path / "gone")
+    monkeypatch.setattr(DiskCheckpointSaver, "checkpoint_dir", property(lambda _self: gone))
+    assert saver.find_latest_run_id() is None
+    assert list(saver._iter_payloads()) == []

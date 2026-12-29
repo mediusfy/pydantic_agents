@@ -38,10 +38,16 @@ _registry_lock = threading.Lock()
 
 
 def state_db_path(project_name: str) -> str:
-    """``CHECKPOINT_DIR/<project>/state.db``, creating the directory."""
-    directory = os.path.join(str(settings.checkpoint_dir), project_name)
+    """``CHECKPOINT_DIR/<project>/state.db``, creating the directory.
+
+    ``project_name`` can come from an MCP argument, so it goes through ``safe_path_join``: a name with ``..`` or an
+    absolute path raises ``PathTraversalError`` instead of opening a database outside ``CHECKPOINT_DIR``.
+    """
+    from pydantic_agents.core.utils import safe_path_join
+
+    directory = safe_path_join(settings.checkpoint_dir, project_name)
     os.makedirs(directory, exist_ok=True)
-    return os.path.join(directory, STATE_DB_FILENAME)
+    return str(directory / STATE_DB_FILENAME)
 
 
 def _import_turso() -> Any:
