@@ -75,6 +75,11 @@ def test_a_test_without_providers_is_kept() -> None:
     assert filter_config(cfg, "a")["tests"] == [{"description": "all"}]
 
 
+def test_a_provider_without_a_label_is_skipped() -> None:
+    cfg = {"providers": [{"id": "x"}, {"label": "a"}], "tests": []}
+    assert filter_config(cfg, ".*")["providers"] == [{"label": "a"}]
+
+
 def test_main_writes_the_filtered_config(tmp_path: Path) -> None:
     target = tmp_path / "out.yaml"
     assert main(["eval_config.py", "docs", str(CONFIG), str(target)]) == 0

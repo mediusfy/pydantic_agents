@@ -23,7 +23,7 @@ DEFAULT_TARGET = ".promptfoo-filtered.yaml"
 def filter_config(config: dict[str, Any], agent_regex: str) -> dict[str, Any]:
     """The config with only the providers whose label matches ``agent_regex`` and the tests that use them."""
     pattern = re.compile(f"^(?:{agent_regex})$")
-    providers = [p for p in config.get("providers", []) if pattern.match(str(p.get("label", "")))]
+    providers = [p for p in config.get("providers", []) if "label" in p and pattern.match(str(p["label"]))]
     labels = {p["label"] for p in providers}
     if not labels:
         known = ", ".join(str(p.get("label")) for p in config.get("providers", []))
