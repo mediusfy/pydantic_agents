@@ -41,3 +41,19 @@ logs a WARNING at startup and the startup health check (`core/healthcheck.py`, u
 - `cost_usd` is not populated by the provider; cost has to be derived from tokens and the LiteLLM price list, or read
   from LiteLLM/Langfuse.
 - Setting the env vars on the deployed pod is an infrastructure change (Helm values), not something this repo does.
+
+## Feature flags and A/B variants
+
+Experiments use OpenFeature with the OFREP provider against the self-hosted flagd on the OCI cluster
+(infrastructure `docs/deploy-versioning.md`, chart `k8s/charts/flagd`).
+
+- `FLAGD_OFREP_URL` (for example `http://flagd.flagd.svc:8016`) turns the provider on; unset, every flag returns its
+  code default and nothing calls flagd. `FLAGD_TIMEOUT_SECONDS` (default 1) bounds each evaluation.
+- `EXPERIMENT_FLAGS` is a comma-separated list of flag keys. Each MCP agent call evaluates them once per run with the
+  run id as `targetingKey`, so delegated calls inside a run stay in the same arm. Only flags with
+  `metadata.product: pydantic-agents` are used.
+- Served arms appear as `variant.<flag>` attributes on the `mcp.run_agent` span and as `variant.<flag>:<arm>` tags in
+  the LiteLLM metadata, so Langfuse can filter or compare by arm. Code reads them with
+  `feature_flags.current_variant("<flag>", "<default>")`.
+- `GET /version` (no token) returns the service, version, commit SHA (`RELEASE_SHA`, baked in by `docker.yml`),
+  `RELEASE_VARIANT` and whether flags come from flagd.

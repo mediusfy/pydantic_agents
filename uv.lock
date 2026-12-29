@@ -3635,6 +3635,28 @@ wheels = [
 ]
 
 [[package]]
+name = "openfeature-provider-ofrep"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "openfeature-sdk" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e4/61/710d8910ed91967fc3ced209e73f28bd38954583c74d2017006cc10c61e3/openfeature_provider_ofrep-0.3.0.tar.gz", hash = "sha256:aab6f08a56008b338b24de1c180130db902df7d5b702ed37e961e2f1ad73e0fb", size = 7698, upload-time = "2026-05-07T20:19:57.148Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9f/6b/86e6c383c19055a620ff87e9fb684566ce6d5be1db136020067724c714d4/openfeature_provider_ofrep-0.3.0-py3-none-any.whl", hash = "sha256:7d12cba212a863aa837fa56019281e19c484cf922c5962a24dc041eda32d0672", size = 8894, upload-time = "2026-05-07T20:19:56.079Z" },
+]
+
+[[package]]
+name = "openfeature-sdk"
+version = "0.11.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3b/01/b2d86467db0334ab3e8134e8ee09d7097c1519ff32cac56661e3abd5d835/openfeature_sdk-0.11.0.tar.gz", hash = "sha256:117bdd8f742bbf9e433816e63f4eaf6db48ab64409855b6d5eb79f686b67e16c", size = 36758, upload-time = "2026-11-30T13:36:42.245Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/c1/27b13b9362ac3d6f96ed1bc4299bb930fc5a959518e067833f9a7c70bb49/openfeature_sdk-0.11.0-py3-none-any.whl", hash = "sha256:3e59e4943e6a9077de722da110ebfb0efe0e9510c63185a10931807a82fb4b55", size = 39684, upload-time = "2026-11-30T13:36:41.237Z" },
+]
+
+[[package]]
 name = "openpyxl"
 version = "3.1.5"
 source = { registry = "https://pypi.org/simple" }
@@ -4764,6 +4786,8 @@ dependencies = [
     { name = "mcp" },
     { name = "numpy" },
     { name = "openai" },
+    { name = "openfeature-provider-ofrep" },
+    { name = "openfeature-sdk" },
     { name = "pip-system-certs" },
     { name = "pydantic" },
     { name = "pydantic-ai" },
@@ -4833,6 +4857,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26,<2.2" },
     { name = "numpy", marker = "extra == 'vector'", specifier = ">=1.26,<2.2" },
     { name = "openai" },
+    { name = "openfeature-provider-ofrep", specifier = ">=0.3.0,<0.4" },
+    { name = "openfeature-sdk", specifier = ">=0.8.2,<0.12" },
     { name = "pgvector", marker = "extra == 'vector'", specifier = ">=0.3" },
     { name = "pip-system-certs" },
     { name = "pyautogen", marker = "extra == 'autogen'", specifier = ">=0.7.0,<0.8.0" },
@@ -5279,7 +5305,7 @@ dependencies = [
     { name = "pluggy" },
     { name = "pytest" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c4/b3/4ffa3bf16345aa32a161d0cc68de837fb9a01824e37d855d6bedbe5ee57c/pytest_xdist-3.9.0.tar.gz", hash = "sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8", size = 95780, upload-time = "2026-12-11T10:54:03.920Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/b3/4ffa3bf16345aa32a161d0cc68de837fb9a01824e37d855d6bedbe5ee57c/pytest_xdist-3.9.0.tar.gz", hash = "sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8", size = 95780, upload-time = "2026-12-11T10:54:03.92Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/65/9e/9993bf7c539a34201a31328348358bab41816f938a448eb59f25b31a2f73/pytest_xdist-3.9.0-py3-none-any.whl", hash = "sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186", size = 48406, upload-time = "2026-12-11T10:54:02.553Z" },
 ]

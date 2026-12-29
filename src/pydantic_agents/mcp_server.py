@@ -24,6 +24,13 @@ from pydantic_agents.agents.registration import register_all_agents
 from pydantic_agents.core import platform_metrics
 from pydantic_agents.core.context_engine import retrieve_context
 from pydantic_agents.core.exceptions import AgentExecutionError, AgentNotFoundError, PathTraversalError, ValidationError
+from pydantic_agents.core.feature_flags import (
+    configure_feature_flags,
+    evaluate_experiments,
+    experiment_variants_var,
+    release_info,
+    variant_span_attributes,
+)
 from pydantic_agents.core.limits import run_id_var
 from pydantic_agents.core.memory_bridge import get_bridge_status, sync_claude_to_pgvector, sync_memory_to_claude
 from pydantic_agents.core.observability import configure_observability
@@ -139,11 +146,18 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
                 enriched_request = f"{CONTEXT_HEADING}\n{context}\n\n---\n\n{request}"
         # ──────────────────────────────────────────────────────────────────────
 
+        # A/B: a run keeps the variants it was first served, so delegated calls inside it stay in the same arm.
+        variants = experiment_variants_var.get()
+        variants_token = None
+        if variants is None:
+            variants = await evaluate_experiments(run_id_var.get() or "")
+            variants_token = experiment_variants_var.set(variants)
         span_attrs: dict[str, Any] = {
             "agent_name": agent_name,
             "request_length": len(request),
             "context_retrieved": bool(context),
             "langfuse.session.id": run_id_var.get() or "",
+            **variant_span_attributes(variants),
         }
         try:
             with logfire.span("mcp.run_agent", **span_attrs, _level="info"):
@@ -152,6 +166,9 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
         except Exception as e:
             logger.warning("Agent '%s' failed: %s", agent_name, e)
             raise AgentExecutionError(f"Agent '{agent_name}' failed: {e}", is_retryable=False) from e
+        finally:
+            if variants_token is not None:
+                experiment_variants_var.reset(variants_token)
     finally:
         run_id_var.reset(run_token)
         # The platform_metrics row (duration, tokens, verdict) is written by the agent provider, once per agent run,
@@ -1059,7 +1076,7 @@ def _is_admin_path(path: str) -> bool:
 
 def _authorize_request(path: str, bearer: str | None) -> tuple[int, str, bool] | None:
     """Return ``None`` when permitted, or ``(http_status, message, include_www_authenticate)`` when denied."""
-    if path == "/healthz":
+    if path in ("/healthz", "/version"):
         return None
     worker_token, admin_token = _configured_tokens()
     is_admin_route = _is_admin_path(path)
@@ -1103,7 +1120,7 @@ class _MCPBearerAuthMiddleware:
 
 
 def create_http_app() -> Any:
-    """Build the unified ASGI app: Streamable HTTP (/mcp), fail-closed admin (/mcp/admin), legacy /sse, and /healthz."""
+    """Build the ASGI app: Streamable HTTP (/mcp), fail-closed admin (/mcp/admin), /sse, /healthz and /version."""
     from starlette.applications import Starlette
     from starlette.requests import Request
     from starlette.responses import JSONResponse
@@ -1129,6 +1146,13 @@ def create_http_app() -> Any:
     async def healthz(_request: Request) -> JSONResponse:
         return JSONResponse({"status": "ok"})
 
+    release = release_info()
+
+    async def version(_request: Request) -> JSONResponse:
+        return JSONResponse(release, headers={"Cache-Control": "no-store"})
+
+    configure_feature_flags()
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
         async with contextlib.AsyncExitStack() as stack:
@@ -1138,6 +1162,7 @@ def create_http_app() -> Any:
 
     routes = [
         Route("/healthz", endpoint=healthz, methods=["GET"]),
+        Route("/version", endpoint=version, methods=["GET"]),
         *worker_streamable.routes,
         *admin_streamable.routes,
         # Legacy SSE transport, kept while the LiteLLM gateway still connects over /sse; drop once it uses /mcp.

@@ -14,6 +14,14 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Feature flags and A/B variants through OpenFeature (`openfeature-sdk` + the OFREP provider) against the
+  self-hosted flagd (infrastructure `docs/deploy-versioning.md`). Set `FLAGD_OFREP_URL` and list experiment keys in
+  `EXPERIMENT_FLAGS`: each agent call evaluates them once per run (targetingKey = run id), only uses flags tagged
+  `metadata.product: pydantic-agents`, puts the served arms on the `mcp.run_agent` span (`variant.<flag>`) and as
+  `variant.<flag>:<arm>` tags in the LiteLLM/Langfuse metadata, and exposes them to agents via `current_variant()`.
+  Unset (the default), nothing calls flagd and every flag keeps its code default.
+- `GET /version` (no token, like `/healthz`): service, version, commit SHA, release variant and whether flags come
+  from flagd. The image bakes `RELEASE_SHA` from `docker.yml`; `RELEASE_VERSION` / `RELEASE_VARIANT` override.
 - Startup check `validate_state_backend` (roadmap phase 4, AP-36): in a Kubernetes pod, the server now logs a
   warning at startup when `CHECKPOINT_DIR` is not on a mounted volume, because checkpoints and the Turso
   `state.db` are then lost on every pod restart and `resume_pipeline_run` starts over. It also reports

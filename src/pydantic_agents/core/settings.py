@@ -175,6 +175,16 @@ class Settings(BaseSettings):
     # Opt-in JSONL prompt/output session tracing (`session_trace.jsonl`). Off by default so raw prompts and generated
     # source code are not persisted on pod ephemeral disks or developer workstations; redacted when enabled.
     session_trace_enabled: bool = False
+    # Feature flags and A/B variants (OpenFeature over OFREP to the self-hosted flagd, infrastructure
+    # docs/deploy-versioning.md). Empty URL: no provider, every flag returns its code default. experiment_flags lists
+    # the flag keys evaluated once per agent call (targetingKey = run id); empty means no flagd calls at all.
+    flagd_ofrep_url: str = ""
+    flagd_timeout_seconds: float = 1.0
+    experiment_flags: str = ""
+    # Release identity for GET /version and trace metadata (the image build sets RELEASE_SHA / RELEASE_VERSION).
+    release_sha: str = ""
+    release_version: str = ""
+    release_variant: str = ""
     # Token-rate estimates (USD per 1M tokens) used by platform_metrics.estimate_cost_usd when recording agent runs.
     # Defaults are DeepSeek V4 Pro list prices at peak hours (api-docs.deepseek.com, 2026-12-22): $1.32 input (cache
     # miss), $0.044 input served from the prefix cache, $3.96 output; off-peak is half. The old 0.27 / 1.10 were V3

@@ -59,6 +59,11 @@ USER 10001:10001
 
 EXPOSE 8080
 
+# Release identity for GET /version and traces (deploy-versioning convention); docker.yml passes the commit SHA.
+# Declared last so a new commit does not invalidate the dependency layers above.
+ARG RELEASE_SHA=""
+ENV RELEASE_SHA=${RELEASE_SHA}
+
 ENV LOGFIRE_SEND_TO_LOGFIRE=false \
     ORCHESTRATION_CODEBASE_ROOT=/var/lib/pydantic-agents/workspace
 

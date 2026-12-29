@@ -11,6 +11,7 @@ from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UsageLimitExce
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage
 
+from pydantic_agents.core.feature_flags import experiment_variants_var
 from pydantic_agents.core.settings import settings
 
 # Agents that legitimately make many tool round-trips get a higher request cap.
@@ -40,8 +41,17 @@ def run_model_settings(agent_name: str) -> ModelSettings | None:
         ms["max_tokens"] = settings.agent_max_output_tokens
     run_id = run_id_var.get()
     if run_id is not None and settings.model_provider == "litellm":
-        ms["extra_body"] = {"metadata": {"session_id": run_id, "trace_name": f"pydantic-agents/{agent_name}"}}
+        ms["extra_body"] = {"metadata": _trace_metadata(run_id, agent_name)}
     return ModelSettings(**ms) if ms else None  # type: ignore[typeddict-item]
+
+
+def _trace_metadata(run_id: str, agent_name: str) -> dict[str, Any]:
+    """LiteLLM/Langfuse metadata: session = run id, trace = agent, and a ``variant.<flag>:<arm>`` tag per served arm."""
+    meta: dict[str, Any] = {"session_id": run_id, "trace_name": f"pydantic-agents/{agent_name}"}
+    variants = experiment_variants_var.get() or {}
+    if variants:
+        meta["tags"] = [f"variant.{key}:{value}" for key, value in sorted(variants.items())]
+    return meta
 
 
 def trace_model_settings(agent_name: str) -> ModelSettings | None:
@@ -49,7 +59,7 @@ def trace_model_settings(agent_name: str) -> ModelSettings | None:
     run_id = run_id_var.get()
     if run_id is None or settings.model_provider != "litellm":
         return None
-    return ModelSettings(extra_body={"metadata": {"session_id": run_id, "trace_name": f"pydantic-agents/{agent_name}"}})
+    return ModelSettings(extra_body={"metadata": _trace_metadata(run_id, agent_name)})
 
 
 def llm_semaphore() -> asyncio.Semaphore:
