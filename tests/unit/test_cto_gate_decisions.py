@@ -1,5 +1,7 @@
 """AP-109: a timeout is not a rejection, a consumed decision survives a crash, an override is on the record."""
 
+import json
+
 import pytest
 
 from pydantic_agents.core import cto_gate
@@ -59,9 +61,9 @@ async def test_the_decision_is_recorded_before_the_marker_is_deleted(monkeypatch
     seen = []
     real_record = cto_gate._record_decision
 
-    def record(m, run_id, approved):
+    def record(project, run_id, approved):
         seen.append(marker.exists())  # the marker is still there while the record is written
-        real_record(m, run_id, approved)
+        real_record(project, run_id, approved)
 
     monkeypatch.setattr(cto_gate, "_record_decision", record)
     assert await cto_gate.apply(_state(), project="svc", timeout_seconds=0.01) is True
@@ -105,3 +107,14 @@ def test_recorded_decision_rejects_a_bad_run_id():
     with pytest.raises(PathTraversalError):
         cto_gate.recorded_decision("svc", "../x")
     assert cto_gate.recorded_decision("svc", "") is None
+
+
+def test_a_symlinked_decision_record_outside_output_dir_is_refused(tmp_path):
+    from pydantic_agents.core.exceptions import PathTraversalError
+
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.json"
+    outside.write_text(json.dumps({"approved": True, "run_id": RUN}))
+    (tmp_path / "svc").mkdir()
+    (tmp_path / "svc" / f".cto_decision.{RUN}").symlink_to(outside)
+    with pytest.raises(PathTraversalError):
+        cto_gate.recorded_decision("svc", RUN)

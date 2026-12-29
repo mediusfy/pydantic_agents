@@ -52,7 +52,7 @@ def blocked_reason(state: PipelineState) -> str:
 # Per-task context carrying (expected_run_id, run_scoped_marker_path) into _poll_for_file_approval while keeping its
 # positional signature unchanged for callers and tests that monkeypatch it. Only the gate's own wait sets it; any
 # other caller of the poller gets the default ("", None), which polls just the project marker with no run binding.
-_gate_poll_ctx: ContextVar[tuple[str, Path | None]] = ContextVar("cto_gate_poll_ctx", default=("", None))
+_gate_poll_ctx: ContextVar[tuple[str, Path | None, str]] = ContextVar("cto_gate_poll_ctx", default=("", None, ""))
 
 
 def _marker_filename(run_id: str = "") -> str:
@@ -107,21 +107,28 @@ def _atomic_write_text(path: Path, payload: str) -> None:
         raise
 
 
-def _decision_path(marker: Path, run_id: str) -> Path:
-    """The per-run decision record, next to the marker it was consumed from (same checked directory)."""
+def _decision_path(project: str, run_id: str) -> Path:
+    """The per-run decision record in the project's output directory. Like the marker it goes through
+    ``safe_path_join`` on its full path, so neither ``project`` nor a symlink at the record can point it outside
+    ``output_dir``. Raises ``PathTraversalError`` on an escape or an invalid ``run_id``."""
+    from pydantic_agents.core.settings import settings
+    from pydantic_agents.core.utils import safe_path_join
+
     _marker_filename(run_id)  # validates run_id as a single safe path component
-    return marker.parent / f"{_DECISION_FILE}.{run_id}"
+    return safe_path_join(settings.output_dir, project, f"{_DECISION_FILE}.{run_id}")
 
 
-def _record_decision(marker: Path, run_id: str, approved: bool) -> None:
-    _atomic_write_text(_decision_path(marker, run_id), json.dumps({"approved": approved, "run_id": run_id}) + "\n")
+def _record_decision(project: str, run_id: str, approved: bool) -> None:
+    path = _decision_path(project, run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write_text(path, json.dumps({"approved": approved, "run_id": run_id}) + "\n")
 
 
 def recorded_decision(project: str, run_id: str) -> bool | None:
     """The decision already consumed for ``run_id`` (True/False), or None when the gate never got one."""
     if not run_id:
         return None
-    return read_marker(_decision_path(_project_approval_path(project), run_id), expected_run_id=run_id)
+    return read_marker(_decision_path(project, run_id), expected_run_id=run_id)
 
 
 def write_approval(project: str, approved: bool = True, *, run_id: str = "", adr_id: str = "") -> Path:
@@ -202,15 +209,15 @@ def read_marker(filepath: Path, *, expected_run_id: str = "") -> bool | None:
     return None
 
 
-def _consume_candidates(candidates: tuple[Path, ...], expected_run_id: str) -> bool | None:
+def _consume_candidates(candidates: tuple[Path, ...], expected_run_id: str, project: str = "") -> bool | None:
     """The first decision among the markers, consumed. With a run id the decision is written to the run's decision
     record before the marker is deleted, so there is no moment at which the answer exists nowhere."""
     for candidate in candidates:
         decision = read_marker(candidate, expected_run_id=expected_run_id)
         if decision is None:
             continue
-        if expected_run_id:
-            _record_decision(candidate, expected_run_id, decision)
+        if expected_run_id and project:
+            _record_decision(project, expected_run_id, decision)
         with contextlib.suppress(OSError):
             candidate.unlink()
         return decision
@@ -224,14 +231,14 @@ async def _poll_for_file_approval(
 
     True (approved), False (rejected), or None when the wait timed out with no decision: a timeout is not a rejection.
     """
-    expected_run_id, run_scoped_path = _gate_poll_ctx.get()
+    expected_run_id, run_scoped_path, project = _gate_poll_ctx.get()
     candidates: tuple[Path, ...] = (
         (run_scoped_path, filepath) if run_scoped_path and run_scoped_path != filepath else (filepath,)
     )
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout_seconds
     while loop.time() < deadline:
-        decision = _consume_candidates(candidates, expected_run_id)
+        decision = _consume_candidates(candidates, expected_run_id, project)
         if decision is True:
             logger.info("CTO approval marker file detected — proceeding.")
             return True
@@ -279,7 +286,7 @@ async def apply(state: PipelineState, project: str = "default", timeout_seconds:
     run_filepath = _approval_file_path(project, run_id=effective_run_id) if effective_run_id else None
     candidates: tuple[Path, ...] = (run_filepath, filepath) if run_filepath else (filepath,)
 
-    decision = _consume_candidates(candidates, effective_run_id)
+    decision = _consume_candidates(candidates, effective_run_id, project)
     if decision is None:
         # A resumed run whose decision was consumed before the crash or restart: same answer, no second ask.
         decision = recorded_decision(project, effective_run_id)
@@ -305,7 +312,7 @@ async def apply(state: PipelineState, project: str = "default", timeout_seconds:
         timeout_seconds,
     )
     await _report_status(STATUS_WAITING_CTO)
-    ctx_token = _gate_poll_ctx.set((effective_run_id, run_filepath))
+    ctx_token = _gate_poll_ctx.set((effective_run_id, run_filepath, project))
     try:
         approved = await _poll_for_file_approval(filepath, timeout_seconds=timeout_seconds)
     finally:
