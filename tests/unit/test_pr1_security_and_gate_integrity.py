@@ -578,3 +578,12 @@ async def test_scaffold_and_build_service_reports_unapproved_pipeline_honestly()
     with patch("pydantic_agents.core.pipeline.factory.build_pipeline", return_value=fake_pipeline_2):
         out2 = await mcp_server.scaffold_and_build_service("billing-svc", "billing")
     assert "pipeline finished without gate approval" in out2
+
+
+def test_create_http_app_can_start_more_than_once(monkeypatch):
+    """Each factory call gets its own session managers, so a second app starts (no run-once error)."""
+    monkeypatch.setattr(settings, "mcp_auth_token", None)
+    monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
+    for _ in range(2):
+        with TestClient(mcp_server.create_http_app(), base_url="http://127.0.0.1:8080") as client:
+            assert client.get("/healthz").status_code == 200

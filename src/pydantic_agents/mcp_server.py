@@ -1137,6 +1137,10 @@ def create_http_app() -> Any:
     for problem in validate_state_backend():
         logger.warning("Checkpoint storage: %s", problem)
 
+    # FastMCP keeps one StreamableHTTPSessionManager per server and its run() works only once,
+    # so a second factory call (tests, or a reload) would fail at startup. Each app gets fresh ones.
+    mcp._session_manager = None
+    mcp_admin._session_manager = None
     worker_streamable = mcp.streamable_http_app()
     admin_streamable = mcp_admin.streamable_http_app()
     worker_sse = mcp.sse_app()
