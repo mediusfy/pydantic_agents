@@ -33,6 +33,19 @@ def test_every_registered_agent_has_a_provider_and_a_case(config: dict) -> None:
     assert agents <= with_cases, f"agents without an eval case: {sorted(agents - with_cases)}"
 
 
+def test_the_planner_case_lists_exactly_the_capabilities_a_plan_may_use(config: dict) -> None:
+    import re
+
+    from pydantic_agents.core.planning import PLANNER_CAPABILITIES
+
+    register_all_agents()
+    case = next(t for t in config["tests"] if t.get("providers") == ["planner"])
+    script = next(a["value"] for a in case["assert"] if a["type"] == "javascript")
+    listed = set(re.findall(r'"([a-z_.]+)"', script.split("]);")[0]))
+    expected = {cap for cap, _owners in registry.capabilities()} - PLANNER_CAPABILITIES
+    assert listed == expected
+
+
 def test_a_provider_timeout_outlasts_its_agent_timeout(config: dict) -> None:
     """promptfoo's worker limit (ms) must exceed the agent's own limit (s), or a slow run is killed silently."""
     for p in config["providers"]:

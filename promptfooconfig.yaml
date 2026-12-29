@@ -750,11 +750,12 @@ tests:
       - type: is-json
       - type: javascript
         value: |
-          // Capabilities registered in agents/registration.py on 2026-12-29.
+          // Capabilities registered in agents/registration.py, without the planner's own (plan, planning);
+          // tests/unit/test_eval_config.py keeps this list in step with the registry.
           const caps = new Set(["advisory", "architecture", "audit", "ba", "backend", "ci_cd", "code_review", "cto",
             "database", "db_schema", "deployment", "design", "devops", "docs", "documentation", "existing_code",
             "frontend", "implementation.backend", "implementation.frontend", "implementation.modification",
-            "infrastructure", "migrations", "plan", "planning", "qa_executor", "quality_gate", "requirements",
+            "infrastructure", "migrations", "qa_executor", "quality_gate", "requirements",
             "review", "security", "service_engineer", "sre", "test", "test_execution", "testing", "ux"]);
           const p = JSON.parse(output);
           if (!Array.isArray(p.tasks) || p.tasks.length < 2 || p.tasks.length > 5) return false;
