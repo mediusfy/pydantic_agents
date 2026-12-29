@@ -239,8 +239,10 @@ async def test_a_mixed_load_completes_and_leaks_nothing(monkeypatch):
     load, sem = Load(), asyncio.Semaphore(3)
     agent, provider = fake_agent(load, behaviour), PydanticAIAgentProvider()
 
+    # The timeout must leave a healthy 10 ms run plenty of room on a busy CI runner: at 0.05 s a healthy call was
+    # occasionally cut off (test (3.12) on #120). The 8 hung calls cost about 3 x 0.25 s with 3 permits.
     results = await asyncio.gather(
-        *(provider.run_agent(sem, "ba", agent, f"p{i}", timeout_seconds=0.05) for i in range(40)),
+        *(provider.run_agent(sem, "ba", agent, f"p{i}", timeout_seconds=0.25) for i in range(40)),
         return_exceptions=True,
     )
 
