@@ -103,21 +103,7 @@ fresh **Unreleased** section above it.
   that the context layer's missing trust boundary, the absent token budget and the run-state integrity gaps have
   three different root causes, and that only the third is storage-shaped — so Turso must not be pointed at
   pgvector. Tickets AP-102 through AP-110. Of those, AP-110 is implemented in full by this change, and AP-102 and
-  AP-105 in part — see the `### Fixed
-- `validate_frontend_code` rejected every component: ESLint 9 has no default config and cannot parse `.vue` files
-  alone, and `vue-tsc` on a bare file had no DOM/ES libs and no `vue` types. It now writes a flat ESLint config
-  (`eslint-plugin-vue` essential + `typescript-eslint`) and a strict `tsconfig.json` next to the component and links
-  the toolchain's `node_modules`; the image installs `eslint-plugin-vue`, `typescript-eslint` and `vue`, pinned.
-  The type check also runs when lint passes (a clean lint returned `SUCCESS` unchecked). With no toolchain it
-  returns `VALIDATION UNAVAILABLE`, and the frontend prompt returns the files then instead of an empty "blocked"
-  artifact, which is what a live eval got on 2026-12-29. `image-smoke` checks a valid and a broken component. The tsconfig path is computed against the resolved temp dir
-  (macOS `/var` -> `/private/var` made vue-tsc find no input).
-- The planner is told which capabilities exist (grouped by agent, read from the registry, without its own `plan` /
-  `planning`), and an output validator sends back a plan that `plan_and_execute` could not run: an unknown or
-  planner capability, a blank or repeated task id, or a dependency that is missing, on itself or circular
-  (`core/planning.plan_problems`). Before, the prompt named no capabilities, so invented ones failed only when their
-  task ran, after the earlier tasks had spent their tokens, and a bad dependency left the plan stuck.
- entries below for exactly what remains open on each.
+  AP-105 in part — see the `### Fixed` entries below for exactly what remains open on each.
 - `agent_usage_summary(days=7, agent="")` MCP tool and `platform_metrics.usage_summary`: a read-only per-agent summary
   (runs, success rate, p50/p95 duration, input/output tokens, verdict passed/failed, last failure time) so an
   operator or agent can answer "how often do agents succeed, how long, at what cost" without psql. Decisions: the
@@ -447,6 +433,19 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- `validate_frontend_code` rejected every component: ESLint 9 has no default config and cannot parse `.vue` files
+  alone, and `vue-tsc` on a bare file had no DOM/ES libs and no `vue` types. It now writes a flat ESLint config
+  (`eslint-plugin-vue` essential + `typescript-eslint`) and a strict `tsconfig.json` next to the component and links
+  the toolchain's `node_modules`; the image installs `eslint-plugin-vue`, `typescript-eslint` and `vue`, pinned.
+  The type check also runs when lint passes (a clean lint returned `SUCCESS` unchecked). With no toolchain it
+  returns `VALIDATION UNAVAILABLE`, and the frontend prompt returns the files then instead of an empty "blocked"
+  artifact, which is what a live eval got on 2026-12-29. `image-smoke` checks a valid and a broken component. The tsconfig path is computed against the resolved
+  temp dir (macOS `/var` -> `/private/var` made vue-tsc find no input).
+- The planner is told which capabilities exist (grouped by agent, read from the registry, without its own `plan` /
+  `planning`), and an output validator sends back a plan that `plan_and_execute` could not run: an unknown or
+  planner capability, a blank or repeated task id, or a dependency that is missing, on itself or circular
+  (`core/planning.plan_problems`). Before, the prompt named no capabilities, so invented ones failed only when their
+  task ran, after the earlier tasks had spent their tokens, and a bad dependency left the plan stuck.
 - `create_http_app()` gives each app its own Streamable HTTP session managers. FastMCP keeps one per server and its `run()` works only once, so a second app in the same process failed at startup with "can only be called once per instance". That made `test_http_app_auth_and_admin_isolation` fail whenever another test had built the app first (sequential `pytest tests`, as the nightly QA runs it). Each app's lifespan runs the managers its own routes use. New tests `test_create_http_app_can_start_more_than_once` and `test_two_apps_built_before_either_starts_each_serve_mcp` (#126).
 - A pipeline run cut off by a server shutdown (a rollout or a pod deletion) is stored as `interrupted`, not
   `cancelled`, so `sre_autopilot` resumes it from its checkpoints. Only `cancel_pipeline_run` (new

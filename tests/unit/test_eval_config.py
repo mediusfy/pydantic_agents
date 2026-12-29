@@ -68,4 +68,5 @@ def test_main_writes_the_filtered_config(tmp_path: Path) -> None:
     written = yaml.safe_load(target.read_text(encoding="utf-8"))
     assert [p["label"] for p in written["providers"]] == ["docs"]
     assert main(["eval_config.py", "nope", str(CONFIG), str(target)]) == 1
+    assert main(["eval_config.py", "[", str(CONFIG), str(target)]) == 1
     assert main(["eval_config.py"]) == 2

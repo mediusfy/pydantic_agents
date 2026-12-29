@@ -48,7 +48,7 @@ def main(argv: list[str]) -> int:
     target = Path(argv[3]) if len(argv) > 3 else source.parent / DEFAULT_TARGET
     try:
         filtered = filter_config(yaml.safe_load(source.read_text(encoding="utf-8")), argv[1])
-    except ValueError as e:
+    except (ValueError, re.error) as e:
         print(f"eval_config: {e}", file=sys.stderr)
         return 1
     target.write_text(yaml.safe_dump(filtered, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
