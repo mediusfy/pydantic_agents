@@ -13,6 +13,7 @@ from typing import Any
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.usage import RunUsage
 
+from pydantic_agents.core import cto_gate
 from pydantic_agents.core.limits import pipeline_usage_var, run_id_var
 from pydantic_agents.core.models.core import FailureReport, PipelineState, UserStory
 from pydantic_agents.core.pipeline.config import BLUEPRINTS, STAGES, PipelineConfig
@@ -126,7 +127,7 @@ class _GraphPipelineWrapper:
             result.failure_report = FailureReport(
                 source="advisory",
                 error_type="blocked",
-                trace="The CTO gate did not approve the run.",
+                trace=cto_gate.blocked_reason(result),
             )
 
     async def execute(self) -> PipelineState:

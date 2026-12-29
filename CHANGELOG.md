@@ -411,6 +411,12 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- CTO gate (AP-109): a timeout with no decision was reported as a rejection, and an answer was deleted from its
+  marker before it was saved anywhere, so a crash or restart before the advisory checkpoint lost it and the resumed
+  run asked again. The poller now returns no decision on a timeout and the run fails as "timed out"; a consumed
+  answer is saved as `.cto_decision.<run_id>` before the marker is deleted and is reused on resume; and how the gate
+  was passed, including `ORCHESTRATION_CTO_OVERRIDE`, is kept in `advisory_results["cto_gate"]` and in the stage
+  events.
 - `test_a_mixed_load_completes_and_leaks_nothing` failed now and then in CI: its 0.05 s timeout left a healthy 10 ms
   fake run too little room on a busy runner, so a healthy call timed out. The timeout is now 0.25 s.
 - `TestExistingCodePipelineIntegration` failed when run alone or after the registration test cleared the registry on

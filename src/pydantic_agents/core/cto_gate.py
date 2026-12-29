@@ -25,6 +25,29 @@ _TRUTHY = frozenset({"1", "true", "yes", "on"})
 STATUS_WAITING_CTO = "waiting_cto_approval"
 _APPROVAL_FILE_PATH: Path | None = None
 _RUN_ID_COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+# A consumed decision is kept here, per run, before its marker is deleted (AP-109): a crash or restart after the
+# consume no longer loses a human's answer, and a resumed run gets the same answer without asking again.
+_DECISION_FILE = ".cto_decision"
+
+# How the gate was passed or not, kept in ``state.advisory_results[GATE_OUTCOME_KEY]`` (checkpointed with the state),
+# so a timeout is never reported as a rejection and a bypass by ORCHESTRATION_CTO_OVERRIDE is on the record.
+GATE_OUTCOME_KEY = "cto_gate"
+OUTCOME_CTO_AGENT = "cto_agent_approved"
+OUTCOME_APPROVED = "human_approved"
+OUTCOME_REJECTED = "human_rejected"
+OUTCOME_TIMED_OUT = "timed_out"
+OUTCOME_OVERRIDE = "env_override"
+
+
+def blocked_reason(state: PipelineState) -> str:
+    """Why the gate stopped a run, for its failure report: a timeout reads differently from a rejection."""
+    if state.advisory_results.get(GATE_OUTCOME_KEY) == OUTCOME_TIMED_OUT:
+        return (
+            "The CTO gate timed out waiting for a decision (nobody approved or rejected the run). "
+            "resume_pipeline_run asks again."
+        )
+    return "The CTO gate did not approve the run."
+
 
 # Per-task context carrying (expected_run_id, run_scoped_marker_path) into _poll_for_file_approval while keeping its
 # positional signature unchanged for callers and tests that monkeypatch it. Only the gate's own wait sets it; any
@@ -82,6 +105,23 @@ def _atomic_write_text(path: Path, payload: str) -> None:
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)
         raise
+
+
+def _decision_path(marker: Path, run_id: str) -> Path:
+    """The per-run decision record, next to the marker it was consumed from (same checked directory)."""
+    _marker_filename(run_id)  # validates run_id as a single safe path component
+    return marker.parent / f"{_DECISION_FILE}.{run_id}"
+
+
+def _record_decision(marker: Path, run_id: str, approved: bool) -> None:
+    _atomic_write_text(_decision_path(marker, run_id), json.dumps({"approved": approved, "run_id": run_id}) + "\n")
+
+
+def recorded_decision(project: str, run_id: str) -> bool | None:
+    """The decision already consumed for ``run_id`` (True/False), or None when the gate never got one."""
+    if not run_id:
+        return None
+    return read_marker(_decision_path(_project_approval_path(project), run_id), expected_run_id=run_id)
 
 
 def write_approval(project: str, approved: bool = True, *, run_id: str = "", adr_id: str = "") -> Path:
@@ -163,15 +203,27 @@ def read_marker(filepath: Path, *, expected_run_id: str = "") -> bool | None:
 
 
 def _consume_candidates(candidates: tuple[Path, ...], expected_run_id: str) -> bool | None:
+    """The first decision among the markers, consumed. With a run id the decision is written to the run's decision
+    record before the marker is deleted, so there is no moment at which the answer exists nowhere."""
     for candidate in candidates:
-        decision = consume_marker(candidate, expected_run_id=expected_run_id)
-        if decision is not None:
-            return decision
+        decision = read_marker(candidate, expected_run_id=expected_run_id)
+        if decision is None:
+            continue
+        if expected_run_id:
+            _record_decision(candidate, expected_run_id, decision)
+        with contextlib.suppress(OSError):
+            candidate.unlink()
+        return decision
     return None
 
 
-async def _poll_for_file_approval(filepath: Path, poll_interval: float = 10.0, timeout_seconds: float = 3600.0) -> bool:
-    """Wait for a decision in the run-scoped or project `.cto_approved` marker file."""
+async def _poll_for_file_approval(
+    filepath: Path, poll_interval: float = 10.0, timeout_seconds: float = 3600.0
+) -> bool | None:
+    """Wait for a decision in the run-scoped or project `.cto_approved` marker file.
+
+    True (approved), False (rejected), or None when the wait timed out with no decision: a timeout is not a rejection.
+    """
     expected_run_id, run_scoped_path = _gate_poll_ctx.get()
     candidates: tuple[Path, ...] = (
         (run_scoped_path, filepath) if run_scoped_path and run_scoped_path != filepath else (filepath,)
@@ -188,7 +240,7 @@ async def _poll_for_file_approval(filepath: Path, poll_interval: float = 10.0, t
             return False
         await asyncio.sleep(poll_interval)
     logger.warning("CTO approval timed out after %.0fs.", timeout_seconds)
-    return False
+    return None
 
 
 def _log_gate_blocked(state: PipelineState) -> None:
@@ -210,12 +262,14 @@ async def apply(state: PipelineState, project: str = "default", timeout_seconds:
     """
     if state.cto_approved:
         logger.info("CTO approval gate passed (approved_to_proceed=True).")
+        state.advisory_results[GATE_OUTCOME_KEY] = OUTCOME_CTO_AGENT
         return True
 
     _log_gate_blocked(state)
 
     if os.environ.get("ORCHESTRATION_CTO_OVERRIDE", "").strip().lower() in _TRUTHY:
         logger.warning("ORCHESTRATION_CTO_OVERRIDE set — bypassing gate.")
+        state.advisory_results[GATE_OUTCOME_KEY] = OUTCOME_OVERRIDE
         return True
 
     from pydantic_agents.core.limits import run_id_var
@@ -226,12 +280,18 @@ async def apply(state: PipelineState, project: str = "default", timeout_seconds:
     candidates: tuple[Path, ...] = (run_filepath, filepath) if run_filepath else (filepath,)
 
     decision = _consume_candidates(candidates, effective_run_id)
-    if decision is True:
-        logger.info("Approval marker file found — proceeding.")
-        return True
-    if decision is False:
-        logger.error("CTO rejected the run via the marker file. Pipeline will stop.")
-        return False
+    if decision is None:
+        # A resumed run whose decision was consumed before the crash or restart: same answer, no second ask.
+        decision = recorded_decision(project, effective_run_id)
+        if decision is not None:
+            logger.info("Using the CTO decision already recorded for run %s.", effective_run_id)
+    if decision is not None:
+        state.advisory_results[GATE_OUTCOME_KEY] = OUTCOME_APPROVED if decision else OUTCOME_REJECTED
+        if decision:
+            logger.info("Approval marker file found — proceeding.")
+        else:
+            logger.error("CTO rejected the run via the marker file. Pipeline will stop.")
+        return decision
 
     target_display = run_filepath or filepath
     logger.info(
@@ -251,8 +311,11 @@ async def apply(state: PipelineState, project: str = "default", timeout_seconds:
     finally:
         _gate_poll_ctx.reset(ctx_token)
     await _report_status("running")
-    if not approved:
+    if approved is None:
         logger.error("CTO approval not received within timeout. Pipeline will stop.")
+        state.advisory_results[GATE_OUTCOME_KEY] = OUTCOME_TIMED_OUT
+        return False
+    state.advisory_results[GATE_OUTCOME_KEY] = OUTCOME_APPROVED if approved else OUTCOME_REJECTED
     return approved
 
 

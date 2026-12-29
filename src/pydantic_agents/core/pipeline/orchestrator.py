@@ -212,7 +212,9 @@ class OrgitrationPipeline:
         if stage_name == STAGES.BA and not self.state.user_stories:
             return "The BA stage produced no user stories; nothing to design or implement."
         if stage_name == STAGES.ADVISORY and not self.state.cto_approved:
-            return "The CTO gate did not approve the run."
+            from pydantic_agents.core.cto_gate import blocked_reason
+
+            return blocked_reason(self.state)
         return None
 
     async def execute(self) -> PipelineState:
@@ -265,9 +267,7 @@ class OrgitrationPipeline:
             except UsageLimitExceeded as exc:
                 logger.error("Pipeline halted: %s", exc)
                 self.state.approved = False
-                self.state.failure_report = FailureReport(
-                    source="pipeline", error_type="usage_limit", trace=str(exc)
-                )
+                self.state.failure_report = FailureReport(source="pipeline", error_type="usage_limit", trace=str(exc))
                 self._sync_usage_to_state()
                 return self.state
 

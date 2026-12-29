@@ -176,6 +176,12 @@ the database down, runs are tracked in memory only).
   does not approve on its own. `approve_cto_gate(project_name, approved)` writes it, so a caller
   outside the pod can approve (`true`) or reject (`false`) a run; the gate reads the content, so a
   rejection stops the run. `ORCHESTRATION_CTO_OVERRIDE=true` bypasses the gate.
+- The gate keeps how it was passed in the state (`advisory_results["cto_gate"]`: `cto_agent_approved`,
+  `human_approved`, `human_rejected`, `timed_out` or `env_override`), and the stage summary in
+  `check_pipeline_status` shows it. A timeout (an hour with no answer) fails the run as timed out, not
+  as rejected, and `resume_pipeline_run` asks again. A consumed answer is first saved as
+  `.cto_decision.<run_id>` next to the marker, so a run resumed after a crash or restart gets the same
+  answer without a second approval. A new marker for the run still wins over the saved answer.
 - `run_orchestration_pipeline` takes a `blueprint` (`new_feature` by default; `crew_qa`,
   `crew_architecture_review`, `crew_audit`, `langgraph_full`, ...) and an optional `framework`;
   `project_name` must be a plain name (letters, digits, `_`, `.`, `-`).
