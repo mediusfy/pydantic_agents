@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from typing import Any
 
 import pytest
@@ -133,6 +134,20 @@ def test_evaluate_experiments_only_answered_flags(monkeypatch):
     _use(monkeypatch, _StaticProvider({"a": ("1", "control", TAGGED), "b": ("2", "treatment", TAGGED)}))
     monkeypatch.setattr(settings, "experiment_flags", "a,explodes,b,missing")
     assert asyncio.run(ff.evaluate_experiments("run-1")) == {"a": "control", "b": "treatment"}
+
+
+def test_evaluate_experiments_runs_flags_concurrently(monkeypatch):
+    # Each lookup waits until all three are in flight; evaluated one after another, the barrier times out.
+    barrier = threading.Barrier(3, timeout=5)
+
+    class _Waiting(_StaticProvider):
+        def resolve_string_details(self, flag_key, default_value, evaluation_context=None):
+            barrier.wait()
+            return super().resolve_string_details(flag_key, default_value, evaluation_context)
+
+    _use(monkeypatch, _Waiting({k: ("1", f"v-{k}", TAGGED) for k in ("a", "b", "c")}))
+    monkeypatch.setattr(settings, "experiment_flags", "a,b,c")
+    assert asyncio.run(ff.evaluate_experiments("run-1")) == {"a": "v-a", "b": "v-b", "c": "v-c"}
 
 
 def test_evaluate_experiments_no_calls_without_keys_target_or_flagd(monkeypatch):

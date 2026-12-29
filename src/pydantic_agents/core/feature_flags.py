@@ -93,22 +93,15 @@ def evaluate_string_flag(key: str, default: str, targeting_key: str) -> FlagResu
 async def evaluate_experiments(targeting_key: str) -> dict[str, str]:
     """The served variant of each ``EXPERIMENT_FLAGS`` key for one run; flags flagd did not answer are left out.
 
-    The OFREP provider is synchronous (``requests``), so evaluation runs in a worker thread off the event loop.
+    The OFREP provider is synchronous (``requests``), so each flag runs in its own worker thread, concurrently, so an
+    unreachable flagd costs one timeout per run rather than one per flag.
     """
     keys = experiment_flag_keys()
     # configure_feature_flags() also runs at app start; calling it here covers runs outside create_http_app (stdio).
     if not keys or not targeting_key or not configure_feature_flags():
         return {}
-
-    def _all() -> dict[str, str]:
-        out: dict[str, str] = {}
-        for key in keys:
-            result = evaluate_string_flag(key, "", targeting_key)
-            if result.variant:
-                out[key] = result.variant
-        return out
-
-    return await asyncio.to_thread(_all)
+    results = await asyncio.gather(*(asyncio.to_thread(evaluate_string_flag, key, "", targeting_key) for key in keys))
+    return {result.key: result.variant for result in results if result.variant}
 
 
 def current_variant(key: str, default: str = "") -> str:
