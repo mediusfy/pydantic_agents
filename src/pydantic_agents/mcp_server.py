@@ -1138,11 +1138,18 @@ def create_http_app() -> Any:
         logger.warning("Checkpoint storage: %s", problem)
 
     # FastMCP keeps one StreamableHTTPSessionManager per server and its run() works only once,
-    # so a second factory call (tests, or a reload) would fail at startup. Each app gets fresh ones.
-    mcp._session_manager = None
-    mcp_admin._session_manager = None
+    # so a second factory call (tests, or a reload) would fail at startup. Each app gets fresh
+    # ones, and its lifespan runs the managers its own routes were built with (captured below),
+    # not whatever the servers hold when it starts. `_session_manager` is private FastMCP state:
+    # fail loudly if an upgrade renames it rather than silently keep the shared manager.
+    for server in (mcp, mcp_admin):
+        if not hasattr(server, "_session_manager"):
+            raise RuntimeError("FastMCP no longer has _session_manager; update create_http_app")
+        server._session_manager = None
     worker_streamable = mcp.streamable_http_app()
     admin_streamable = mcp_admin.streamable_http_app()
+    worker_manager = mcp.session_manager
+    admin_manager = mcp_admin.session_manager
     worker_sse = mcp.sse_app()
 
     async def healthz(_request: Request) -> JSONResponse:
@@ -1158,8 +1165,8 @@ def create_http_app() -> Any:
     @contextlib.asynccontextmanager
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
         async with contextlib.AsyncExitStack() as stack:
-            await stack.enter_async_context(mcp.session_manager.run())
-            await stack.enter_async_context(mcp_admin.session_manager.run())
+            await stack.enter_async_context(worker_manager.run())
+            await stack.enter_async_context(admin_manager.run())
             yield
 
     routes = [

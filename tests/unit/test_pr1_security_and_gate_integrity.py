@@ -587,3 +587,25 @@ def test_create_http_app_can_start_more_than_once(monkeypatch):
     for _ in range(2):
         with TestClient(mcp_server.create_http_app(), base_url="http://127.0.0.1:8080") as client:
             assert client.get("/healthz").status_code == 200
+
+
+def test_two_apps_built_before_either_starts_each_serve_mcp(monkeypatch):
+    """An app built first still runs its own managers when a second app was built in between."""
+    monkeypatch.setattr(settings, "mcp_auth_token", None)
+    monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
+    first = mcp_server.create_http_app()
+    second = mcp_server.create_http_app()
+    headers = {
+        "Host": "127.0.0.1:8080",
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+    }
+    for app in (first, second):
+        with TestClient(app, base_url="http://127.0.0.1:8080") as client:
+            assert client.post("/mcp", json=payload, headers=headers).status_code == 200
