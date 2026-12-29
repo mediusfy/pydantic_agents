@@ -248,6 +248,10 @@ fresh **Unreleased** section above it.
   first use), and `platform_metrics` gains indexes on `(agent, created_at)` and `created_at`.
 
 ### Changed
+- `database` and `devops` prompts no longer require a `query_history` call before any work (it only sees entries
+  logged earlier in the same run, so a first attempt always got nothing) or a `log_activity` call after every step;
+  they lose the `documentation` tool category (`update_documentation`, the PDF reader), since their docs belong in
+  the returned Artifact. About 500 characters of tool schema less per request each.
 - Bump the org PR review wrapper pin to badger-pr-review@8730857 (cx33/nbg1 VM defaults and the opt-in `ORG_REVIEW_RUNNER_POOL` shared runner pool) (#117).
 - `RETRIEVAL_MAX_DISTANCE` now defaults to `0.70` (was `0.85`), calibrated on the production vector database: at 0.85 the floor dropped nothing on real queries and let unrelated snippets (alerting docs, forecasts) into agent context; at 0.70 no relevant hit found was lost (#116).
 - A pipeline run cut off by a restart is now stored as `interrupted` in its `pipeline_runs` row the first time a
