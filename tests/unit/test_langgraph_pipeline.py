@@ -334,12 +334,18 @@ class TestLangGraphExecutionAndResume:
         assert result.stage == "merge"
 
     @pytest.mark.asyncio
-    async def test_persistent_checkpointer_resumes_across_instances_without_rerunning_ba(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("backend", ["disk", "turso"])
+    async def test_persistent_checkpointer_resumes_across_instances_without_rerunning_ba(
+        self, tmp_path, monkeypatch, backend
+    ):
         from pydantic_agents.core.models.core import Artifact, UserStory
         from pydantic_agents.core.pipeline.factory import build_pipeline
         from pydantic_agents.core.settings import settings
 
+        if backend == "turso":
+            pytest.importorskip("turso")
         monkeypatch.setattr(settings, "checkpoint_dir", tmp_path / "ckpts")
+        monkeypatch.setattr(settings, "state_backend", backend)
         monkeypatch.chdir(tmp_path)
 
         story = UserStory(id="US-1", title="Health", gherkin="Given /healthz")
@@ -399,6 +405,13 @@ class TestLangGraphExecutionAndResume:
         assert ba_calls == 1  # BA was not re-run on resume!
         assert resumed_result.approved is True
         assert resumed_result.stage == "merge"
+        project_dir = tmp_path / "ckpts" / "resproj"
+        ckpt_files = list(project_dir.glob("*__langgraph.ckpt"))
+        if backend == "turso":
+            assert ckpt_files == []
+            assert (project_dir / "state.db").exists()
+        else:
+            assert ckpt_files
 
     def test_disk_checkpoint_saver_delete_and_corrupt_file(self, tmp_path):
         from pydantic_agents.core.pipeline.langgraph.checkpointer import DiskCheckpointSaver

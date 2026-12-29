@@ -9,7 +9,7 @@ A Python package of [pydantic_ai](https://ai.pydantic.dev/) agents (SDLC roles s
 ## Commands
 
 ```sh
-make install          # uv sync --extra dev --extra vector
+make install          # uv sync --extra dev --extra vector --extra turso
 make lint             # ruff check src tests scripts
 make typecheck        # mypy src
 make test             # pytest tests -q -n auto, in parallel (make test-unit / make test-integration for one level)

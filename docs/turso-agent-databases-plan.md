@@ -1,6 +1,6 @@
 # Plan: Turso agent databases for pipeline state
 
-Status: proposed · Date: 2026-10-15 · Jira: epic in project AP, label `turso-agent-db`
+Status: phases 1-3 shipped, 4-5 in progress (see Progress at the end) · Date: 2026-10-15 · Jira: epic in project AP, label `turso-agent-db`
 Reference: https://docs.turso.tech/guides/agent-databases
 
 ## Goal
@@ -111,3 +111,11 @@ quality_gate, review and a final `pipeline` verdict per attempt via `StageEventR
 no-op unless `STATE_BACKEND=turso`, and recording failures are swallowed so they cannot break a run.
 `ExistingCodeResult.run_id` identifies the run; query with `TursoStageEventRecorder(project).list_events(run_id)`.
 The project name is the basename of the codebase path.
+
+## Progress
+
+- Phases 1-3: shipped (spike, embedded repository, stage events; see above).
+- Phase 5, coding pipeline (2026-12-29): the LangGraph checkpointer follows `STATE_BACKEND` too.
+  `TursoCheckpointSaver` keeps each thread's payload (the same JSON the disk saver writes) in
+  `langgraph_threads(thread_id, payload, updated_at)` in the same `state.db`. All Turso adapters share one
+  connection per file (`core/adapters/turso_db.py`): pyturso connections do not wait for each other's write locks.

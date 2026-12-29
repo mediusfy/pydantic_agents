@@ -193,7 +193,7 @@ database instead (design and rationale: `docs/turso-agent-databases-plan.md`).
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
-| `STATE_BACKEND` | `disk`, `turso` | `disk` | `disk`: one JSON file per `{run_id}__{stage}` under `CHECKPOINT_DIR/<project>/`. `turso`: a single `CHECKPOINT_DIR/<project>/state.db` holding `pipeline_checkpoints` and `pipeline_stage_events`. |
+| `STATE_BACKEND` | `disk`, `turso` | `disk` | `disk`: one JSON file per `{run_id}__{stage}` and one `<thread_id>__langgraph.ckpt` per LangGraph run under `CHECKPOINT_DIR/<project>/`. `turso`: a single `CHECKPOINT_DIR/<project>/state.db` holding `pipeline_checkpoints`, `pipeline_stage_events` and `langgraph_threads`. Switching does not migrate runs saved on the other backend. |
 | `CHECKPOINT_DIR` | path | `./.claw-checkpoints` | Parent directory for either backend. |
 
 Prerequisites and caveats for enabling it in the cluster:

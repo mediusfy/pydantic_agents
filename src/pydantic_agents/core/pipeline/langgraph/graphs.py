@@ -7,7 +7,7 @@ from pydantic_agents.core.adapters.agents import AgentProviderPort
 from pydantic_agents.core.models.core import PipelineState
 from pydantic_agents.core.pipeline.config import BLUEPRINTS, PipelineConfig
 
-from .checkpointer import DiskCheckpointSaver
+from .checkpointer import build_checkpoint_saver
 from .nodes import (
     advisory_node,
     ba_node,
@@ -136,7 +136,7 @@ def build_full_graph(
     stages = _blueprint_stages(config)
     wanted = set(stages)
     is_single_step = config.step != "all"
-    use_checkpoint = checkpointer if checkpointer is not None else DiskCheckpointSaver(config.project)
+    use_checkpoint = checkpointer if checkpointer is not None else build_checkpoint_saver(config.project)
 
     workflow = StateGraph(PipelineState)
     _add_stage_nodes(workflow, config, provider, wanted)

@@ -5,6 +5,9 @@ Subclasses LangGraph's ``InMemorySaver`` (``MemorySaver``) and mirrors each thre
 as JSON + base64 (never ``pickle``), using atomic temp-file replacement. That lets ``resume=True``
 continue a LangGraph pipeline across process restarts when ``CHECKPOINT_DIR`` is on persistent storage,
 without requiring an external Postgres checkpointer service.
+
+With ``STATE_BACKEND=turso`` the same payloads go to the ``langgraph_threads`` table of the project's
+``state.db`` instead (``TursoCheckpointSaver``), next to the stage checkpoints and stage events.
 """
 
 from __future__ import annotations
@@ -14,7 +17,8 @@ import contextlib
 import json
 import logging
 import os
-from collections.abc import Sequence
+import time
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -88,14 +92,58 @@ class DiskCheckpointSaver(MemorySaver):
         return {"thread_id": thread_id, "storage": storage_out, "writes": writes_out, "blobs": blobs_out}
 
     def _persist_thread(self, thread_id: str) -> None:
+        self._write_payload(thread_id, json.dumps(self._serialize_thread(thread_id)))
+
+    # --- Storage hooks: one serialized payload per thread. TursoCheckpointSaver overrides these five. ---
+
+    def _write_payload(self, thread_id: str, payload: str) -> None:
         filepath = self._filepath(thread_id)
         tmp_path = f"{filepath}.tmp"
-        payload = json.dumps(self._serialize_thread(thread_id))
         with open(tmp_path, "w") as f:
             f.write(payload)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, filepath)
+
+    def _read_payload(self, thread_id: str) -> str | None:
+        fpath = self._filepath(thread_id)
+        if not os.path.exists(fpath):
+            return None
+        with open(fpath) as f:
+            return f.read()
+
+    def _iter_payloads(self) -> Iterator[tuple[str, str]]:
+        """(label for logs, payload) for every stored thread."""
+        d = self.checkpoint_dir
+        for fname in os.listdir(d):
+            if not fname.endswith(_FILE_SUFFIX):
+                continue
+            fpath = os.path.join(d, fname)
+            try:
+                with open(fpath) as f:
+                    yield fpath, f.read()
+            except OSError as exc:
+                logger.warning("Unreadable LangGraph checkpoint %s: %s", fpath, exc)
+
+    def _delete_payload(self, thread_id: str) -> None:
+        fpath = self._filepath(thread_id)
+        if os.path.exists(fpath):
+            with contextlib.suppress(OSError):
+                os.remove(fpath)
+
+    def _latest_thread_id(self) -> str | None:
+        d = self.checkpoint_dir
+        files = [f for f in os.listdir(d) if f.endswith(_FILE_SUFFIX)]
+        if not files:
+            return None
+        files.sort(key=lambda f: os.path.getmtime(os.path.join(d, f)), reverse=True)
+        return files[0][: -len(_FILE_SUFFIX)]
+
+    def _restore_text(self, label: str, payload: str) -> None:
+        try:
+            self._restore_payload(json.loads(payload))
+        except (ValueError, KeyError, TypeError) as exc:
+            logger.warning("Corrupted LangGraph checkpoint %s: %s", label, exc)
 
     def _restore_payload(self, data: dict[str, Any]) -> None:
         thread_id = str(data.get("thread_id") or "")
@@ -122,29 +170,19 @@ class DiskCheckpointSaver(MemorySaver):
             self.blobs[(thread_id, str(ns), str(channel), version)] = _dec_typed(val)
 
     def _load_all(self) -> None:
-        d = self.checkpoint_dir
-        if not os.path.isdir(d):
-            return
-        for fname in os.listdir(d):
-            if not fname.endswith(_FILE_SUFFIX):
-                continue
-            fpath = os.path.join(d, fname)
-            try:
-                with open(fpath) as f:
-                    self._restore_payload(json.load(f))
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                logger.warning("Corrupted LangGraph checkpoint %s: %s", fpath, exc)
+        for label, payload in self._iter_payloads():
+            self._restore_text(label, payload)
 
     def get_tuple(self, config: RunnableConfig) -> CheckpointTuple | None:
         thread_id = str(config.get("configurable", {}).get("thread_id") or "")
         if thread_id and thread_id not in self.storage:
-            fpath = self._filepath(thread_id)
-            if os.path.exists(fpath):
-                try:
-                    with open(fpath) as f:
-                        self._restore_payload(json.load(f))
-                except (OSError, ValueError, KeyError, TypeError) as exc:
-                    logger.warning("Corrupted LangGraph checkpoint %s: %s", fpath, exc)
+            try:
+                payload = self._read_payload(thread_id)
+            except OSError as exc:
+                logger.warning("Unreadable LangGraph checkpoint for thread %s: %s", thread_id, exc)
+                payload = None
+            if payload is not None:
+                self._restore_text(thread_id, payload)
         return super().get_tuple(config)
 
     def put(
@@ -174,18 +212,75 @@ class DiskCheckpointSaver(MemorySaver):
 
     def delete_thread(self, thread_id: str) -> None:
         super().delete_thread(thread_id)
-        fpath = self._filepath(thread_id)
-        if os.path.exists(fpath):
-            with contextlib.suppress(OSError):
-                os.remove(fpath)
+        self._delete_payload(thread_id)
 
     def find_latest_run_id(self) -> str | None:
-        """Most recently modified thread id in ``checkpoint_dir``, or None."""
-        d = self.checkpoint_dir
-        if not os.path.isdir(d):
-            return None
-        files = [f for f in os.listdir(d) if f.endswith(_FILE_SUFFIX)]
-        if not files:
-            return None
-        files.sort(key=lambda f: os.path.getmtime(os.path.join(d, f)), reverse=True)
-        return files[0][: -len(_FILE_SUFFIX)]
+        """Most recently written thread id, or None."""
+        return self._latest_thread_id()
+
+
+_THREADS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS langgraph_threads (
+    thread_id  TEXT PRIMARY KEY,
+    payload    TEXT NOT NULL,
+    updated_at REAL NOT NULL
+)
+"""
+_THREADS_INDEX = "CREATE INDEX IF NOT EXISTS idx_langgraph_threads_updated ON langgraph_threads(updated_at)"
+
+
+class TursoCheckpointSaver(DiskCheckpointSaver):
+    """The same per-thread payloads, stored as rows of ``langgraph_threads`` in the project's ``state.db``.
+
+    Selected with ``STATE_BACKEND=turso``. The payload format is the disk one, so only where it is kept differs;
+    the connection is shared with the checkpoint repository and stage-event recorder on the same file.
+    """
+
+    def __init__(self, project_name: str = "default", db_path: str | None = None) -> None:
+        from pydantic_agents.core.adapters.turso_db import ensure_schema, open_state_db, state_db_path
+
+        self.db_path = db_path if db_path is not None else state_db_path(project_name)
+        self._db = open_state_db(self.db_path)
+        ensure_schema(self._db, _THREADS_SCHEMA, _THREADS_INDEX)
+        super().__init__(project_name)
+
+    def _write_payload(self, thread_id: str, payload: str) -> None:
+        with self._db.lock:
+            self._db.conn.execute(
+                "INSERT INTO langgraph_threads (thread_id, payload, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(thread_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at",
+                (thread_id, payload, time.time()),
+            )
+            self._db.conn.commit()
+
+    def _read_payload(self, thread_id: str) -> str | None:
+        with self._db.lock:
+            row = self._db.conn.execute(
+                "SELECT payload FROM langgraph_threads WHERE thread_id = ?", (thread_id,)
+            ).fetchone()
+        return None if row is None else str(row[0])
+
+    def _iter_payloads(self) -> Iterator[tuple[str, str]]:
+        with self._db.lock:
+            rows = self._db.conn.execute("SELECT thread_id, payload FROM langgraph_threads").fetchall()
+        for thread_id, payload in rows:
+            yield f"{self.db_path}#{thread_id}", str(payload)
+
+    def _delete_payload(self, thread_id: str) -> None:
+        with self._db.lock:
+            self._db.conn.execute("DELETE FROM langgraph_threads WHERE thread_id = ?", (thread_id,))
+            self._db.conn.commit()
+
+    def _latest_thread_id(self) -> str | None:
+        with self._db.lock:
+            row = self._db.conn.execute(
+                "SELECT thread_id FROM langgraph_threads ORDER BY updated_at DESC LIMIT 1"
+            ).fetchone()
+        return None if row is None else str(row[0])
+
+
+def build_checkpoint_saver(project_name: str) -> DiskCheckpointSaver:
+    """The LangGraph checkpointer selected by ``settings.state_backend`` (default: disk files)."""
+    if settings.state_backend == "turso":
+        return TursoCheckpointSaver(project_name)
+    return DiskCheckpointSaver(project_name)

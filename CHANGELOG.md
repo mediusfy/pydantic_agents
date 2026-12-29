@@ -14,6 +14,12 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- `STATE_BACKEND=turso` now covers the LangGraph coding pipeline (roadmap phase 5, AP-37): `TursoCheckpointSaver`
+  keeps each LangGraph thread as a row of `langgraph_threads` in the project's `state.db`, next to the stage
+  checkpoints and stage events, instead of a `<thread_id>__langgraph.ckpt` file. It stores the same payload as
+  `DiskCheckpointSaver` (which now exposes five small storage hooks), so resume works the same on both backends;
+  `build_checkpoint_saver` picks one from the setting and `build_full_graph` uses it. With `disk` (still the
+  default) nothing changes. Threads written as files before the switch are not migrated.
 - `RETRIEVAL_MAX_DISTANCE` (default `0.70`, see Changed): a cosine-distance floor on context retrieval. Every agent run used to get
   the top three snippets however unrelated, because the full-text half ORs the query's words; for agent context
   (`retrieve_context`) both candidate queries now drop rows further than the floor from the query. Other searches, such
@@ -392,6 +398,14 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Turso adapters on the same `state.db` (checkpoint repository, stage-event recorder, and now the LangGraph saver)
+  each opened their own pyturso connection. pyturso does not wait on a lock: a write on one connection while another
+  holds a transaction fails at once with `database is locked` (reproduced). `core/adapters/turso_db.py` now hands out
+  one connection and lock per file for the whole process.
+- The Turso tests never ran in CI: the test job did not install the `turso` extra, so `importorskip("turso")` skipped
+  them, and `test_stage_events.py` had gone stale (gate stubs missing the `verification` argument, and the real
+  `go build` verifier running on the stub's code). The CI test job and `make install` now install `turso`, and
+  the test stubs the verifier and expects its `verifier` event.
 - `make eval`: every case after an agent's first failed at once with "Connection error". promptfoo runs each
   `call_api` in a new event loop, and the agent's model client kept connections bound to the first one
   (`Event loop is closed`). `evals/provider.py` now runs all agent work on one long-lived loop. Found by the
