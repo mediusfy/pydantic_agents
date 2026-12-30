@@ -125,3 +125,13 @@ def test_incomplete_or_conflicting_inventory_permits_no_action(tmp_path, suspect
     with pytest.raises(LeaseHoldError):
         book.reconcile(MARKER, suspect, now=201)
     assert book.pending() == (PROJECT, MARKER, 200)
+
+
+@pytest.mark.parametrize("now", [True, 0, -1, 0.1, None])
+def test_bad_bind_time_does_not_consume_binding(tmp_path, now):
+    book = LeaseBook(tmp_path / "leases")
+    reserve(book)
+    with pytest.raises(LeaseHoldError, match="Invalid binding time"):
+        book.bind(MARKER, "ours", LIVE, now=now)
+    book.bind(MARKER, "ours", LIVE, now=105)
+    assert book.pending() == (PROJECT, MARKER, 200)

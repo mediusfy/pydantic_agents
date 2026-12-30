@@ -106,13 +106,15 @@ class LeaseBook:
 
     def bind(self, marker: str, server: str, inventory: Inventory, *, now: int) -> None:
         """Record the exact allocation. Only a timely acknowledgment permits upload."""
+        if type(now) is not int or now <= 0:
+            raise LeaseHoldError("Invalid binding time")
         with self._transaction() as db:
             row = self._current(db, marker, inventory.project)
             servers, ips = inventory.owned(marker)
             if row["server"] is not None or not server or servers != {server} or "" in ips:
                 raise LeaseHoldError("Ambiguous allocation or duplicate binding")
             db.execute("UPDATE leases SET server=?,ips=? WHERE marker=?", (server, json.dumps(sorted(ips)), marker))
-        if type(now) is not int or now <= 0 or now > row["latest_start"]:
+        if now > row["latest_start"]:
             raise LeaseHoldError("Late binding recorded for release only")
 
     def reconcile(self, marker: str, inventory: Inventory, *, now: int, finished: bool = False) -> Release | None:
