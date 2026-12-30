@@ -18,6 +18,7 @@ fresh **Unreleased** section above it.
   model (no network): it must produce its declared output type, send a system prompt, describe every tool it is
   given, and keep its system prompt plus tool schemas under a per-agent character budget (`REQUEST_OVERHEAD_BUDGET`),
   since tool schemas are resent on every request.
+- Local Devbox Go fixture observer with a closed metadata output and an offline race-tested CLI.
 - Eval cases for the eight agents that had none: `frontend`, `database`, `devops`, `docs`, `sre`, `test_eng`, `ux`
   and `planner`, each with deterministic checks first and one rubric.
 - `make eval AGENT=review` (or `AGENT='review|security'`) runs only those agents' cases from a config that
