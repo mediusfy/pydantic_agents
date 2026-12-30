@@ -48,6 +48,7 @@ def _register_sdlc_agents() -> None:
     from pydantic_agents.agents.database import DatabaseDeps, database_agent
     from pydantic_agents.agents.devops import DevopsDeps, devops_agent
     from pydantic_agents.agents.docs import docs_agent
+    from pydantic_agents.agents.execution_manager import execution_manager_agent
     from pydantic_agents.agents.frontend import frontend_agent
     from pydantic_agents.agents.planner_agent import planner_agent
     from pydantic_agents.agents.qa_executor import qa_executor_agent
@@ -69,6 +70,7 @@ def _register_sdlc_agents() -> None:
     registry.register("devops", devops_agent, ["devops", "ci_cd", "deployment"], lambda: DevopsDeps())
     registry.register("docs", docs_agent, ["docs", "documentation"])
     registry.register("sre", sre_agent, ["sre", "infrastructure"])
+    registry.register("execution_manager", execution_manager_agent, ["execution_manager"])
     registry.register("test_recommendation", recommendation_agent, ["test_recommendation"])
     registry.register("test_eng", test_eng_agent, ["test", "testing"])
     registry.register("review", review_agent, ["review", "code_review"], lambda: ReviewCriteria())

@@ -214,6 +214,11 @@ class AgentRegistry:
         agent_tuple = self._agents.get(name)
         if agent_tuple is None:
             raise AgentNotFoundError(f"Agent '{name}' not registered")
+        if name == "execution_manager":
+            from pydantic_agents.core.models.execution import MANAGER_TASK, VerificationRun
+
+            run = VerificationRun.parse_payload(prompt)
+            prompt = f"{run.model_dump_json()}\n{MANAGER_TASK}"
         if name == "test_recommendation":
             from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
 

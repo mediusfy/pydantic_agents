@@ -123,8 +123,8 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
     Returns the agent's answer: plain text for text agents, otherwise JSON
     (``BaseModel.model_dump_json()`` for structured results, a JSON array for lists).
     """
-    if agent_name == "test_recommendation":
-        raise ValidationError("Use structured delegation for test recommendations")
+    if agent_name in {"test_recommendation", "execution_manager"}:
+        raise ValidationError("Use structured delegation for verification roles")
     if not registry.is_registered(agent_name):
         raise AgentNotFoundError(f"Agent '{agent_name}' not registered")
     if len(request) > settings.agent_request_max_chars:
@@ -231,7 +231,7 @@ def _register_agent_mcp_tools():
     # Generic runners enrich prompts with project data. Source-free specialists must use structured delegation.
     allowed = set(_split_csv(settings.enabled_mcp_agents))
     for name in registry.list_agents():
-        if name == "test_recommendation" or (allowed and name not in allowed):
+        if name in {"test_recommendation", "execution_manager"} or (allowed and name not in allowed):
             continue
         tool_name = f"run_{name}"
         runner = make_runner(name)
@@ -334,6 +334,35 @@ def _list_capabilities() -> str:
     return "\n".join(lines)
 
 
+async def _manage_verification(context: str, task: str, owner: str | None) -> str:
+    """Accept only approved IDs and bounded result states, without context retrieval."""
+    from pydantic_agents.core.models.execution import MANAGER_TASK, ExecutionAdvice, VerificationRun
+    from pydantic_agents.core.registry import instrumented_query
+
+    if task != MANAGER_TASK or owner not in (None, "execution_manager"):
+        return "ERROR: invalid verification request"
+    run_id = f"verification_{uuid.uuid4().hex}"
+    token = run_id_var.set(run_id)
+    try:
+        run = VerificationRun.parse_payload(context)
+        raw = await instrumented_query(
+            capability="execution_manager",
+            owner="execution_manager",
+            prompt=run.model_dump_json(),
+            span_name="mcp.manage_verification",
+            attributes={"stage": run.stage, "run_id": run_id},
+        )
+        advice = ExecutionAdvice.parse_payload(raw)
+        advice.validate_for(run)
+        return json.dumps({"run_id": run_id, "verdict": run.verdict(), "advice": advice.model_dump()})
+    except ValueError:
+        return "ERROR: invalid verification request or advice"
+    except (AgentExecutionError, AgentNotFoundError):
+        return "ERROR: execution manager unavailable"
+    finally:
+        run_id_var.reset(token)
+
+
 @mcp.tool()
 async def delegate_to_orchestration_agent(
     capability: str,
@@ -366,6 +395,8 @@ async def delegate_to_orchestration_agent(
             f"ERROR: context and task are {len(context) + len(task):,} characters together, over the "
             f"{settings.agent_request_max_chars:,} limit (agent_request_max_chars). Pass only the relevant excerpt."
         )
+    if capability == "execution_manager":
+        return await _manage_verification(context, task, owner)
     if capability == "test_recommendation":
         from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
 

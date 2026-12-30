@@ -14,6 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Execution manager for planning approved Go verification checks and assessing bounded evidence.
 - Devbox pilot: validate source-free Go observations and delegate optional race-check advice to a tool-free test specialist.
 - `tests/unit/test_agent_contracts.py`: every registered agent runs end to end through `registry.run` with a fake
   model (no network): it must produce its declared output type, send a system prompt, describe every tool it is
