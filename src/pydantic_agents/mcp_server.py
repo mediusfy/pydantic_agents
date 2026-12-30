@@ -123,6 +123,8 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
     Returns the agent's answer: plain text for text agents, otherwise JSON
     (``BaseModel.model_dump_json()`` for structured results, a JSON array for lists).
     """
+    if agent_name == "test_recommendation":
+        raise ValidationError("Use structured delegation for test recommendations")
     if not registry.is_registered(agent_name):
         raise AgentNotFoundError(f"Agent '{agent_name}' not registered")
     if len(request) > settings.agent_request_max_chars:
@@ -226,11 +228,10 @@ def _register_agent_mcp_tools():
 
         return agent_runner
 
-    # Empty allowlist exposes every registered agent; a non-empty one narrows the MCP tool list without touching
-    # the registry itself, so pipeline stages, crews and plan_and_execute/modify_existing_code keep working.
+    # Generic runners enrich prompts with project data. Source-free specialists must use structured delegation.
     allowed = set(_split_csv(settings.enabled_mcp_agents))
     for name in registry.list_agents():
-        if allowed and name not in allowed:
+        if name == "test_recommendation" or (allowed and name not in allowed):
             continue
         tool_name = f"run_{name}"
         runner = make_runner(name)
@@ -376,7 +377,7 @@ async def delegate_to_orchestration_agent(
             return "ERROR: invalid Go observations"
     run_token = run_id_var.set(run_id_var.get() or f"delegate_{uuid.uuid4().hex[:12]}")
 
-    full_prompt = (
+    full_prompt = context if capability == "test_recommendation" else (
         f"Context from IDE:\n<ide_context>\n{context}\n</ide_context>\n\nTask:\n<user_task>\n{task}\n</user_task>"
     )
 

@@ -48,6 +48,12 @@ VALID_OUTPUT: dict[str, Any] = {
 }
 
 PROMPT = "Contract test: produce the smallest valid output."
+STRUCTURED_PROMPTS = {
+    "test_recommendation": (
+        '{"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],'
+        '"go_concurrency":"unknown","touches_shared_state":"unknown","write_synchronization":"unknown"}'
+    ),
+}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -89,7 +95,7 @@ async def _first_request(name: str) -> _Captured:
 
     agent = registry.get(name)
     with agent.override(model=FunctionModel(model)), pytest.raises(Exception):  # noqa: B017 - _StopError, wrapped or not
-        await registry.run(name, PROMPT, timeout_seconds=10)
+        await registry.run(name, STRUCTURED_PROMPTS.get(name, PROMPT), timeout_seconds=10)
     assert captured.info is not None, f"{name}: the model was never called"
     return captured
 
@@ -116,7 +122,7 @@ async def test_agent_produces_its_output_type_offline(name: str) -> None:
     """The full guarded path yields a value of the agent's declared output type when the model answers validly."""
     agent = registry.get(name)
     with agent.override(model=TestModel(call_tools=[], custom_output_args=VALID_OUTPUT.get(name))):
-        result = await registry.run(name, PROMPT, timeout_seconds=10)
+        result = await registry.run(name, STRUCTURED_PROMPTS.get(name, PROMPT), timeout_seconds=10)
     assert _matches_output_type(result.output, agent.output_type), (
         f"{name}: got {type(result.output).__name__}, expected {agent.output_type}"
     )

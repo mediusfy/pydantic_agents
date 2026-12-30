@@ -49,10 +49,7 @@ async def test_blind_requests_preserve_only_observations(parallel, shared, sync,
             "test_recommendation", json.dumps(context.model_dump(), indent=2), RECOMMENDATION_TASK
         )
     assert CheckRecommendation.parse_payload(raw).model_dump() == output
-    assert captured == [
-        f"Context from IDE:\n<ide_context>\n{context.model_dump_json()}\n</ide_context>\n\n"
-        f"Task:\n<user_task>\n{RECOMMENDATION_TASK}\n</user_task>"
-    ]
+    assert captured == [f"{context.model_dump_json()}\n{RECOMMENDATION_TASK}"]
 
 
 @pytest.mark.parametrize("context,task", [('{"source":"private"}', RECOMMENDATION_TASK), ("{}", "private")])
@@ -75,3 +72,30 @@ async def test_fixture_without_evidence_is_unavailable(monkeypatch, error):
 
     monkeypatch.setattr(test_tools, "run_test_suite", unavailable)
     assert await run_verification_fixture("sum_ok") == "unavailable"
+
+
+@pytest.mark.parametrize("names", ["", "test_recommendation", "test_recommendation,review"])
+async def test_no_context_enriching_entrypoint(monkeypatch, names):
+    from pydantic_agents import mcp_server
+    from pydantic_agents.core.exceptions import ValidationError
+
+    register_all_agents()
+    registered = set()
+
+    def register(name):
+        registered.add(name)
+        return lambda fn: fn
+
+    monkeypatch.setattr(mcp_server.settings, "enabled_mcp_agents", names)
+    monkeypatch.setattr(mcp_server.mcp, "tool", register)
+    mcp_server._register_agent_mcp_tools()
+    assert "run_test_recommendation" not in registered
+    assert ("run_review" in registered) == (not names or "review" in names)
+    with pytest.raises(ValidationError, match="structured delegation"):
+        await mcp_server.run_agent_by_name("test_recommendation", "private")
+
+
+async def test_registry_rejects_unstructured_recommendations():
+    register_all_agents()
+    with pytest.raises(ValueError, match="Invalid verification message"):
+        await registry.run("test_recommendation", "private")

@@ -71,7 +71,8 @@ following object as the JSON string `context`.
 ```
 
 The [closed schema](src/pydantic_agents/core/models/verification.py) rejects extra or duplicate keys.
-Never include source, paths or logs. The recommendation agent has no tools and uses
+Never include source, paths or logs. Generic context-enriching runners exclude this role even with an empty allowlist.
+The recommendation agent has no tools and uses
 `TEST_RECOMMENDATION_MODEL` (default `subagent`). Validate its reply before acting.
 The baseline always runs. Only an approved `add` decision can request `go_race`.
 Keep the existing `testing` capability for Playwright artifacts. The separate `test_execution`

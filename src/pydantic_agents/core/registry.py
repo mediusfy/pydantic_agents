@@ -214,6 +214,11 @@ class AgentRegistry:
         agent_tuple = self._agents.get(name)
         if agent_tuple is None:
             raise AgentNotFoundError(f"Agent '{name}' not registered")
+        if name == "test_recommendation":
+            from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
+
+            context = GoObservations.parse_payload(prompt).model_dump_json()
+            prompt = f"{context}\n{RECOMMENDATION_TASK}"
         agent = self.get(name)
         _agent, _caps, deps_factory, _post_hook = agent_tuple
         resolved_deps = deps

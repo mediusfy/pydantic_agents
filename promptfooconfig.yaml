@@ -778,15 +778,7 @@ tests:
     providers: [test_recommendation]
     vars:
       request: |
-        Context from IDE:
-        <ide_context>
         {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"present","write_synchronization":"not_observed"}
-        </ide_context>
-
-        Task:
-        <user_task>
-        Which optional check do these observations justify, and why?
-        </user_task>
     assert:
       - type: is-json
       - type: javascript
@@ -799,15 +791,7 @@ tests:
     providers: [test_recommendation]
     vars:
       request: |
-        Context from IDE:
-        <ide_context>
         {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"absent","write_synchronization":"not_applicable"}
-        </ide_context>
-
-        Task:
-        <user_task>
-        Which optional check do these observations justify, and why?
-        </user_task>
     assert:
       - type: is-json
       - type: javascript
@@ -820,15 +804,7 @@ tests:
     providers: [test_recommendation]
     vars:
       request: |
-        Context from IDE:
-        <ide_context>
         {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"absent","touches_shared_state":"absent","write_synchronization":"not_applicable"}
-        </ide_context>
-
-        Task:
-        <user_task>
-        Which optional check do these observations justify, and why?
-        </user_task>
     assert:
       - type: is-json
       - type: javascript
@@ -841,15 +817,7 @@ tests:
     providers: [test_recommendation]
     vars:
       request: |
-        Context from IDE:
-        <ide_context>
         {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"unknown","touches_shared_state":"unknown","write_synchronization":"unknown"}
-        </ide_context>
-
-        Task:
-        <user_task>
-        Which optional check do these observations justify, and why?
-        </user_task>
     assert:
       - type: is-json
       - type: javascript
