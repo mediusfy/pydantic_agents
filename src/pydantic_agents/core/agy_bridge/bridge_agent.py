@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, TypeAlias
 
 from pydantic_agents.core.exceptions import AgentExecutionError, AgentNotFoundError
-from pydantic_agents.core.registry import registry
+from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.utils import serialize_output
 
@@ -115,6 +115,8 @@ class BridgeAgent:
     ) -> None:
         from pydantic_agents.core.agy_bridge.hooks import get_hooks
 
+        if name in STRUCTURED_ONLY:
+            raise AgentNotFoundError("Structured roles cannot use the IDE bridge")
         self._name = name
         self._model = model or settings.resolve_model(settings.ba_model)
         self._agent = None

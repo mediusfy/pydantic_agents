@@ -7,9 +7,13 @@ from datetime import UTC, datetime
 from pydantic_agents.core.agy_bridge.agent_sync import sync_agent_definitions
 from pydantic_agents.core.agy_bridge.bridge_agent import BridgeAgent
 from pydantic_agents.core.exceptions import AgentNotFoundError
-from pydantic_agents.core.registry import registry
+from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
 
 logger = logging.getLogger(__name__)
+
+
+def _bridge_names() -> list[str]:
+    return [name for name in registry.list_agents() if name not in STRUCTURED_ONLY]
 
 
 async def _handle_command(cmd: dict) -> dict:
@@ -20,7 +24,7 @@ async def _handle_command(cmd: dict) -> dict:
         return {"response": "pong", "timestamp": datetime.now(UTC).isoformat()}
 
     elif command == "list-agents":
-        agent_names = registry.list_agents()
+        agent_names = _bridge_names()
         agents_meta = []
         for name in agent_names:
             agent = BridgeAgent.from_registry(name)
@@ -101,9 +105,9 @@ async def run_server_loop() -> None:
     from pydantic_agents.agents.registration import register_all_agents
 
     register_all_agents()
-    logger.info("Agy bridge server started with %d agents", len(registry.list_agents()))
+    logger.info("Agy bridge server started with %d agents", len(_bridge_names()))
 
-    sys.stderr.write(json.dumps({"event": "server_started", "agents": len(registry.list_agents())}) + "\n")
+    sys.stderr.write(json.dumps({"event": "server_started", "agents": len(_bridge_names())}) + "\n")
 
     # Read initial command asynchronously
     command = await _read_command_async()
@@ -115,7 +119,7 @@ async def run_server_loop() -> None:
 
     # Interactive/daemon mode: continuous asynchronous read loop
     logger.info("Starting interactive command loop")
-    sys.stderr.write(json.dumps({"event": "ready", "agents": len(registry.list_agents())}) + "\n")
+    sys.stderr.write(json.dumps({"event": "ready", "agents": len(_bridge_names())}) + "\n")
 
     loop = asyncio.get_running_loop()
 

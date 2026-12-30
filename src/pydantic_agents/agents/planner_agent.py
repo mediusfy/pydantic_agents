@@ -28,9 +28,13 @@ planner_agent = Agent(
 
 def _available_capabilities() -> dict[str, list[str]]:
     """Capability -> owning agents, from the live registry, without the planner's own."""
-    from pydantic_agents.core.registry import registry  # the registry imports the agents; import it late
+    from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
 
-    return {cap: owners for cap, owners in registry.capabilities() if cap not in PLANNER_CAPABILITIES}
+    return {
+        cap: owners
+        for cap, owners in registry.capabilities()
+        if cap not in PLANNER_CAPABILITIES and cap not in STRUCTURED_ONLY
+    }
 
 
 @planner_agent.instructions

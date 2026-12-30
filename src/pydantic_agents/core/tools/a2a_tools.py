@@ -10,7 +10,7 @@ from pydantic_agents.core.exceptions import (
     AmbiguousCapabilityError,
 )
 from pydantic_agents.core.pipeline.context import ContextFrame
-from pydantic_agents.core.registry import instrumented_query, registry
+from pydantic_agents.core.registry import STRUCTURED_ONLY, instrumented_query, registry
 from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.tools.registry import register_tool
 
@@ -26,6 +26,8 @@ def discover_agent_capabilities(ctx: RunContext) -> str:
     """
     lines: list[str] = []
     for cap, owners in registry.capabilities():
+        if cap in STRUCTURED_ONLY:
+            continue
         if len(owners) == 1:
             lines.append(f"- Capability: '{cap}' (provided by {owners[0]} agent)")
         else:
@@ -54,6 +56,8 @@ async def delegate_to_agent(
     - owner: When a capability has multiple providers, pin the agent name here.
       Required for ambiguous capabilities; ignored when there is only one owner.
     """
+    if capability in STRUCTURED_ONLY:
+        return "ERROR: use structured MCP delegation"
     if isinstance(context_summary, dict):
         context_str = json.dumps(context_summary, indent=2)
     elif hasattr(context_summary, "model_dump"):

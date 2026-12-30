@@ -18,6 +18,9 @@ from pydantic_agents.core.utils import serialize_output
 
 logger = logging.getLogger(__name__)
 
+# These roles use their own name as their sole capability. Generic prompts cannot carry their closed JSON.
+STRUCTURED_ONLY = frozenset({"test_recommendation", "execution_manager"})
+
 
 class AgentRegistry:
     def __init__(self):
