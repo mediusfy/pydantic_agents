@@ -36,13 +36,13 @@ def test_every_registered_agent_has_a_provider_and_a_case(config: dict) -> None:
 def test_the_planner_case_lists_exactly_the_capabilities_a_plan_may_use(config: dict) -> None:
     import re
 
-    from pydantic_agents.core.planning import PLANNER_CAPABILITIES
+    from pydantic_agents.agents.planner_agent import _available_capabilities
 
     register_all_agents()
     case = next(t for t in config["tests"] if t.get("providers") == ["planner"])
     script = next(a["value"] for a in case["assert"] if a["type"] == "javascript")
     listed = set(re.findall(r'"([a-z_.]+)"', script.split("]);")[0]))
-    expected = {cap for cap, _owners in registry.capabilities()} - PLANNER_CAPABILITIES
+    expected = set(_available_capabilities())
     assert listed == expected
 
 
