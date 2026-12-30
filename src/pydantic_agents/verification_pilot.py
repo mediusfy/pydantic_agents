@@ -76,7 +76,7 @@ class LocalScope:
 class Plan:
     request_id: str
     scope: LocalScope
-    status: Literal["applied", "unavailable", "rejected", "expired", "local_only"]
+    status: Literal["applied", "unavailable", "rejected", "expired", "local_only", "invalid_observations"]
     response: Response | None = None
 
     def commands(self, current: LocalScope) -> tuple[tuple[str, ...], ...]:
@@ -99,10 +99,13 @@ async def plan_checks(
     request_id = uuid.uuid4().hex
     if exchange is None:
         return Plan(request_id, scope, "local_only")
-    if not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise ValueError("Timeout must be positive and at most 30 seconds")
     try:
         request = Request(request_id=request_id, observations=GoObservations.parse_payload(observations))
+    except (ValueError, TypeError):
+        return Plan(request_id, scope, "invalid_observations")
+    try:
         deadline = asyncio.get_running_loop().time() + timeout
         async with asyncio.timeout_at(deadline):
             reply = await exchange(request.model_dump_json())

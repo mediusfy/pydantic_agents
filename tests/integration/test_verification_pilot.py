@@ -158,3 +158,15 @@ async def test_baseline_survives_failure_and_exit_stays_red(tmp_path):
 async def test_local_only_bypasses_exchange():
     plan = await plan_checks(SCOPE, "private", None)
     assert plan.status == "local_only" and plan.commands(SCOPE) == (BASELINE,)
+
+
+async def test_invalid_local_input_never_reaches_gateway():
+    async def unused(_):
+        pytest.fail("Attempted delegation")
+
+    plan = await plan_checks(SCOPE, '{"source":"private"}', unused)
+    assert plan.status == "invalid_observations"
+    assert plan.commands(SCOPE) == (BASELINE,)
+    for timeout in (True, 0, 31, float("nan")):
+        with pytest.raises(ValueError, match="Timeout"):
+            await plan_checks(SCOPE, observations(), unused, timeout=timeout)

@@ -89,7 +89,8 @@ the transport. Map authorization and transport failures to `OSError`. Never send
 the Mac scope, logs, source or a credential in the envelope.
 
 Each request accepts one reply within 30 seconds. A missing capability, denied
-session, expired reply or invalid response keeps the local baseline. Pass the
+session, expired reply or invalid response keeps the local baseline.
+Malformed local data returns `invalid_observations` without attempting delegation. Pass the
 freshly resolved scope to `Plan.commands` before execution. Stop if it changed.
 This adapter neither opens a connection nor starts a job. Session integration,
 provider policy and worker cleanup remain separate.
