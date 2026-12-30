@@ -11,18 +11,19 @@ from pathlib import Path
 from typing import Literal
 
 _TOKEN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
-_SCHEMA = """
+_SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS attempts (
     id TEXT PRIMARY KEY, scope TEXT NOT NULL, job_key TEXT NOT NULL,
     owner TEXT NOT NULL, state TEXT NOT NULL, provider_id TEXT,
     result INTEGER, released INTEGER NOT NULL DEFAULT 0
-);
-CREATE UNIQUE INDEX IF NOT EXISTS active_job ON attempts(scope, job_key) WHERE released = 0;
-CREATE TABLE IF NOT EXISTS requests (
+)""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS active_job ON attempts(scope, job_key) WHERE released = 0""",
+    """CREATE TABLE IF NOT EXISTS requests (
     scope TEXT NOT NULL, request_id TEXT NOT NULL, attempt TEXT NOT NULL REFERENCES attempts(id),
     attached INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(scope, request_id)
-);
-"""
+)""",
+)
 
 
 def _validate_id(value: str) -> None:
@@ -74,7 +75,8 @@ class ClaimStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         with self._connect() as db:
-            db.executescript(_SCHEMA)
+            for statement in _SCHEMA:
+                db.execute(statement)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

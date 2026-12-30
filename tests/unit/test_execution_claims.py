@@ -110,3 +110,15 @@ def test_admission_rejects_noncanonical_key(tmp_path):
         with pytest.raises(ValueError):
             db.claim("scope", "request", invalid)
     assert db.claim("scope", "request", key).start
+
+
+def test_schema_error_rolls_back_initialization(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    path = tmp_path / "jobs.db"
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("CREATE TABLE active_job (data TEXT)")
+        with pytest.raises(sqlite3.OperationalError, match="active_job"):
+            ClaimStore(path)
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='attempts'").fetchall()
