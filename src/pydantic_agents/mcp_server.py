@@ -34,7 +34,7 @@ from pydantic_agents.core.feature_flags import (
 from pydantic_agents.core.limits import run_id_var
 from pydantic_agents.core.memory_bridge import get_bridge_status, sync_claude_to_pgvector, sync_memory_to_claude
 from pydantic_agents.core.observability import configure_observability
-from pydantic_agents.core.registry import registry
+from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.utils import serialize_output
 from pydantic_agents.core.vector_db import vector_db
@@ -123,7 +123,7 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
     Returns the agent's answer: plain text for text agents, otherwise JSON
     (``BaseModel.model_dump_json()`` for structured results, a JSON array for lists).
     """
-    if agent_name == "test_recommendation":
+    if agent_name in STRUCTURED_ONLY:
         raise ValidationError("Use structured delegation for test recommendations")
     if not registry.is_registered(agent_name):
         raise AgentNotFoundError(f"Agent '{agent_name}' not registered")
@@ -231,7 +231,7 @@ def _register_agent_mcp_tools():
     # Generic runners enrich prompts with project data. Source-free specialists must use structured delegation.
     allowed = set(_split_csv(settings.enabled_mcp_agents))
     for name in registry.list_agents():
-        if name == "test_recommendation" or (allowed and name not in allowed):
+        if name in STRUCTURED_ONLY or (allowed and name not in allowed):
             continue
         tool_name = f"run_{name}"
         runner = make_runner(name)

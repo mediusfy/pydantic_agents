@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic_agents.core.agy_bridge.bridge_agent import BridgeAgent
 from pydantic_agents.core.exceptions import AgentNotFoundError
-from pydantic_agents.core.registry import registry
+from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
 from pydantic_agents.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ async def sync_agent_definitions(target_dir: str | Path | None = None) -> int:
         )
         return 0
 
-    agent_names = registry.list_agents()
+    agent_names = [name for name in registry.list_agents() if name not in STRUCTURED_ONLY]
     model_overrides: dict[str, str] = {}
 
     for name in agent_names:

@@ -7,7 +7,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_agents.agents.planner_agent import _capability_list
 from pydantic_agents.agents.registration import register_all_agents
 from pydantic_agents.core.planning import Plan, Task, plan_problems
-from pydantic_agents.core.registry import registry
+from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
 
 CAPS = {"existing_code", "review", "backend"}
 
@@ -54,10 +54,12 @@ def test_a_long_chain_is_not_a_cycle() -> None:
     assert plan_problems(plan, CAPS) == []
 
 
-def test_instructions_list_every_capability_but_the_planners() -> None:
+def test_instructions_list_all_generic_non_planner_capabilities() -> None:
     text = _capability_list(None)  # type: ignore[arg-type]
     for cap, _owners in registry.capabilities():
-        if cap in {"plan", "planning"}:
+        if cap in STRUCTURED_ONLY:
+            assert cap not in text
+        elif cap in {"plan", "planning"}:
             assert f" {cap}," not in text and not text.rstrip().endswith(cap)
         else:
             assert cap in text

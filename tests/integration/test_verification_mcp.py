@@ -99,3 +99,39 @@ async def test_registry_rejects_unstructured_recommendations():
     register_all_agents()
     with pytest.raises(ValueError, match="Invalid verification message"):
         await registry.run("test_recommendation", "private")
+
+
+async def test_fixed_task_required_even_for_valid_observations():
+    context = GoObservations(
+        schema_version=1,
+        language="go",
+        mandatory_task_ids=["go_test"],
+        optional_task_ids=["go_race"],
+        go_concurrency="absent",
+        touches_shared_state="absent",
+        write_synchronization="not_applicable",
+    )
+    reply = await delegate_to_orchestration_agent("test_recommendation", context.model_dump_json(), "private")
+    assert reply == "ERROR: expected the fixed recommendation question"
+
+
+async def test_verification_excluded_from_generic_discovery():
+    from pydantic_agents.agents.planner_agent import _available_capabilities
+    from pydantic_agents.core.agy_bridge.agent_sync import build_agent_definition
+    from pydantic_agents.core.agy_bridge.bridge_agent import BridgeAgent
+    from pydantic_agents.core.agy_bridge.server import _handle_command
+    from pydantic_agents.core.exceptions import AgentNotFoundError
+    from pydantic_agents.core.tools.a2a_tools import delegate_to_agent, discover_agent_capabilities
+
+    register_all_agents()
+    name = "test_recommendation"
+    assert name not in _available_capabilities()
+    assert name not in discover_agent_capabilities(None)
+    assert (await delegate_to_agent(None, name, "private", {})) == "ERROR: use structured MCP delegation"
+    with pytest.raises(AgentNotFoundError):
+        BridgeAgent.from_registry(name)
+    assert build_agent_definition(name) == {}
+    listing = await _handle_command({"command": "list-agents"})
+    agents = {item["name"] for item in listing["response"]["agents"]}
+    assert "review" in agents and name not in agents
+    assert "error" in await _handle_command({"command": "get-agent", "agent_name": name})
