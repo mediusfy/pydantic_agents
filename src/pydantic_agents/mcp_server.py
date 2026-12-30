@@ -372,6 +372,7 @@ async def delegate_to_orchestration_agent(
         if task != RECOMMENDATION_TASK:
             return "ERROR: expected the fixed recommendation question"
         try:
+            # Reject bad input before tracing. The registry checks again because other callers bypass MCP.
             context = GoObservations.parse_payload(context).model_dump_json()
         except ValueError:
             return "ERROR: invalid Go observations"

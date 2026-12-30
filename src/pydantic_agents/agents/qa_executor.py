@@ -6,6 +6,9 @@ from pydantic_agents.core.models.core import TestRunReport
 from pydantic_agents.core.models.factory import create_model
 from pydantic_agents.core.settings import settings
 
+FixtureID = Literal["sum_ok", "sum_regression"]
+_FIXTURE_EXPRESSIONS: dict[FixtureID, str] = {"sum_ok": "a + b", "sum_regression": "a - b"}
+
 qa_executor_prompt = """You are a QA Executor Agent. You run test suites that test_gen produced (Go table tests, \
 Playwright specs) against the target codebase and report results — you do not write or modify tests yourself.
 
@@ -29,12 +32,11 @@ qa_executor_agent = Agent(
 
 
 @qa_executor_agent.tool_plain
-async def run_verification_fixture(fixture_id: Literal["sum_ok", "sum_regression"]) -> str:
+async def run_verification_fixture(fixture_id: FixtureID) -> str:
     """Run a built-in synthetic Go fixture by ID. Return its bounded verdict without logs."""
     from pydantic_agents.core.tools.test_tools import run_test_suite
 
-    targets = {"sum_ok": "a + b", "sum_regression": "a - b"}
-    expression = targets[fixture_id]
+    expression = _FIXTURE_EXPRESSIONS[fixture_id]
     result = await run_test_suite(
         {"sum.go": f"package fixture\nfunc Sum(a, b int) int {{ return {expression} }}\n"},
         {
