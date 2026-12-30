@@ -79,6 +79,26 @@ Keep the existing `testing` capability for Playwright artifacts. The separate `t
 role can run the synthetic `sum_ok` and `sum_regression` fixtures by ID. An unavailable
 runner provides no test evidence. Neither fixture represents the caller's checkout.
 
+### Testing the session boundary
+
+Use [plan_checks](src/pydantic_agents/verification_pilot.py) on the Mac with
+validated output from the fixture analyzer. Provide an authenticated node
+exchange for an eligible synthetic fixture or pass `None` to skip delegation.
+The gateway calls `delegate` with its existing MCP session and a trace ID from
+the transport. Map authorization and transport failures to `OSError`. Never send
+the Mac scope, logs, source or a credential in the envelope.
+
+Each request accepts one reply within 30 seconds. A missing capability, denied
+session, expired reply or invalid response keeps the local baseline. Pass the
+freshly resolved scope to `Plan.commands` before execution. Stop if it changed.
+This adapter neither opens a connection nor starts a job. Session integration,
+provider policy and worker cleanup remain separate.
+
+Run `uv run pytest tests/integration/test_verification_pilot.py` for the
+in-process protocol checks. The simulated model deliberately gives the same
+answer to every fixture. Measure specialist judgment separately with fresh
+sessions and a blinded, independently scored set.
+
 ## Setup
 
 ```bash
