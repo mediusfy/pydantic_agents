@@ -81,14 +81,14 @@ func (c *collector) launch(stmt *ast.GoStmt) {
 				c.write(fn, lhs, lock != nil)
 			}
 			for _, rhs := range item.Rhs {
-				c.checkExpr(rhs)
+				c.checkExpr(fn, rhs)
 			}
 		case *ast.IncDecStmt:
 			c.write(fn, item.X, lock != nil)
 		case *ast.ExprStmt:
 			lock = c.call(fn, item.X, lock)
 		case *ast.DeclStmt:
-			c.checkExpr(item)
+			c.checkExpr(fn, item)
 		default:
 			c.uncertain = true
 		}
@@ -98,13 +98,19 @@ func (c *collector) launch(stmt *ast.GoStmt) {
 	}
 }
 
-func (c *collector) checkExpr(expr ast.Node) {
+func (c *collector) checkExpr(fn *ast.FuncLit, expr ast.Node) {
 	ast.Inspect(expr, func(n ast.Node) bool {
 		switch v := n.(type) {
 		case *ast.CallExpr, *ast.FuncLit, *ast.StarExpr:
 			c.uncertain = true
 		case *ast.UnaryExpr:
-			if v.Op == token.AND {
+			if v.Op != token.AND {
+				return true
+			}
+			c.uncertain = true
+		case *ast.Ident:
+			// A captured read may overlap an outer write we cannot classify.
+			if obj, ok := c.info.Uses[v].(*types.Var); ok && outside(fn, obj) {
 				c.uncertain = true
 			}
 		default:
@@ -114,6 +120,10 @@ func (c *collector) checkExpr(expr ast.Node) {
 	})
 }
 
+func outside(fn *ast.FuncLit, obj types.Object) bool {
+	return obj.Pos() < fn.Pos() || obj.Pos() >= fn.End()
+}
+
 func (c *collector) write(fn *ast.FuncLit, expr ast.Expr, protected bool) {
 	id, ok := expr.(*ast.Ident)
 	if !ok {
@@ -121,7 +131,7 @@ func (c *collector) write(fn *ast.FuncLit, expr ast.Expr, protected bool) {
 		return
 	}
 	obj := c.info.ObjectOf(id)
-	if obj == nil || obj.Pos() >= fn.Pos() && obj.Pos() < fn.End() {
+	if obj == nil || !outside(fn, obj) {
 		return
 	}
 	c.signals.Shared = present
@@ -154,12 +164,12 @@ func (c *collector) call(fn *ast.FuncLit, expr ast.Expr, lock types.Object) type
 		if ok && ref.Op == token.AND && len(call.Args) > 1 {
 			c.write(fn, ref.X, true)
 			for _, arg := range call.Args[1:] {
-				c.checkExpr(arg)
+				c.checkExpr(fn, arg)
 			}
 			return lock
 		}
 	}
-	if obj != nil && obj.Pos() < fn.Pos() && obj.Type().String() == "sync.Mutex" {
+	if obj != nil && outside(fn, obj) && obj.Type().String() == "sync.Mutex" {
 		if sel.Sel.Name == "Lock" && lock == nil {
 			return obj
 		}
