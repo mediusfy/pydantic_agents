@@ -122,3 +122,14 @@ def test_schema_error_rolls_back_initialization(tmp_path):
         with pytest.raises(sqlite3.OperationalError, match="active_job"):
             ClaimStore(path)
         assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='attempts'").fetchall()
+
+
+@pytest.mark.parametrize("bad", ["", "../escape", None, "a" * 129])
+def test_invalid_claim_identifiers_fail_before_lookup(tmp_path, bad):
+    db = ClaimStore(tmp_path / "claims.db")
+    for args in [(bad, "user"), ("scope", bad)]:
+        with pytest.raises(ValueError, match="Invalid local identifier"):
+            db.detach(*args)
+    for args in [(bad, "user", "attempt"), ("scope", bad, "attempt"), ("scope", "user", bad)]:
+        with pytest.raises(ValueError, match="Invalid local identifier"):
+            db.record(*args, state="running")

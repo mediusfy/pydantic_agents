@@ -344,6 +344,7 @@ async def _manage_verification(context: str, task: str, owner: str | None) -> st
     run_id = f"verification_{uuid.uuid4().hex}"
     token = run_id_var.set(run_id)
     try:
+        # Validate before tracing and computing the verdict. The registry also protects non-MCP callers.
         run = VerificationRun.parse_payload(context)
         raw = await instrumented_query(
             capability="execution_manager",

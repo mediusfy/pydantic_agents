@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS attempts (
 
 
 def _validate_id(value: str) -> None:
-    if not _TOKEN.fullmatch(value):
+    if not isinstance(value, str) or not _TOKEN.fullmatch(value):
         raise ValueError("Invalid local identifier")
 
 
@@ -124,6 +124,8 @@ class ClaimStore:
 
     def detach(self, scope: str, request: str) -> None:
         """A follower cannot cancel the underlying job."""
+        _validate_id(scope)
+        _validate_id(request)
         with self._connect() as db:
             changed = db.execute(
                 "UPDATE requests SET attached=0 WHERE scope=? AND request_id=? AND attached=1 "
@@ -144,6 +146,9 @@ class ClaimStore:
         exit_code: int | None = None,
     ) -> None:
         """Only mark released after independent release confirmation or a confirmed local completion."""
+        _validate_id(scope)
+        _validate_id(owner)
+        _validate_id(attempt)
         if provider_id is not None:
             _validate_id(provider_id)
         if state not in {"running", "uncertain", "released"}:
