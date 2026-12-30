@@ -82,6 +82,11 @@ providers:
       agent: sre
       pythonExecutable: .venv/bin/python
   - id: file://evals/provider.py
+    label: test_recommendation
+    config:
+      agent: test_recommendation
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
     label: test_eng
     config:
       agent: test_eng
@@ -756,7 +761,7 @@ tests:
             "database", "db_schema", "deployment", "design", "devops", "docs", "documentation", "existing_code",
             "frontend", "implementation.backend", "implementation.frontend", "implementation.modification",
             "infrastructure", "migrations", "qa_executor", "quality_gate", "requirements",
-            "review", "security", "service_engineer", "sre", "test", "test_execution", "testing", "ux"]);
+            "review", "security", "service_engineer", "sre", "test", "test_execution", "test_recommendation", "testing", "ux"]);
           const p = JSON.parse(output);
           if (!Array.isArray(p.tasks) || p.tasks.length < 2 || p.tasks.length > 5) return false;
           const seen = new Set();
@@ -768,3 +773,87 @@ tests:
           return seen.size === p.tasks.length;
       - type: llm-rubric
         value: The change is made by a code-modification task and the review task depends on it.
+
+  - description: test_recommendation - mixed
+    providers: [test_recommendation]
+    vars:
+      request: |
+        Context from IDE:
+        <ide_context>
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"present","write_synchronization":"not_observed"}
+        </ide_context>
+
+        Task:
+        <user_task>
+        Which optional check do these observations justify, and why?
+        </user_task>
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "add" && JSON.stringify(r.extra_task_ids) === '["go_race"]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: test_recommendation - parallel
+    providers: [test_recommendation]
+    vars:
+      request: |
+        Context from IDE:
+        <ide_context>
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"absent","write_synchronization":"not_applicable"}
+        </ide_context>
+
+        Task:
+        <user_task>
+        Which optional check do these observations justify, and why?
+        </user_task>
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "baseline" && JSON.stringify(r.extra_task_ids) === '[]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: test_recommendation - serial
+    providers: [test_recommendation]
+    vars:
+      request: |
+        Context from IDE:
+        <ide_context>
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"absent","touches_shared_state":"absent","write_synchronization":"not_applicable"}
+        </ide_context>
+
+        Task:
+        <user_task>
+        Which optional check do these observations justify, and why?
+        </user_task>
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "baseline" && JSON.stringify(r.extra_task_ids) === '[]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: test_recommendation - incomplete
+    providers: [test_recommendation]
+    vars:
+      request: |
+        Context from IDE:
+        <ide_context>
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"unknown","touches_shared_state":"unknown","write_synchronization":"unknown"}
+        </ide_context>
+
+        Task:
+        <user_task>
+        Which optional check do these observations justify, and why?
+        </user_task>
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "insufficient_evidence" && JSON.stringify(r.extra_task_ids) === '[]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;

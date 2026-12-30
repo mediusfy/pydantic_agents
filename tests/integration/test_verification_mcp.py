@@ -1,0 +1,77 @@
+"""Use the real MCP and registry path with only the language model replaced."""
+
+import json
+
+import pytest
+from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart
+from pydantic_ai.models.function import FunctionModel
+
+from pydantic_agents.agents.qa_executor import run_verification_fixture
+from pydantic_agents.agents.registration import register_all_agents
+from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, CheckRecommendation, GoObservations
+from pydantic_agents.core.registry import registry
+from pydantic_agents.mcp_server import delegate_to_orchestration_agent, list_orchestration_capabilities
+
+
+@pytest.mark.parametrize(
+    "parallel,shared,sync,decision",
+    [
+        ("present", "present", "not_observed", "add"),
+        ("present", "absent", "not_applicable", "baseline"),
+        ("absent", "absent", "not_applicable", "baseline"),
+        ("unknown", "unknown", "unknown", "insufficient_evidence"),
+    ],
+)
+async def test_blind_requests_preserve_only_observations(parallel, shared, sync, decision):
+    register_all_agents()
+    assert "test_recommendation: test_recommendation" in list_orchestration_capabilities()
+    assert registry.owners_of("testing") == ["test_eng"]
+    context = GoObservations(
+        schema_version=1,
+        language="go",
+        mandatory_task_ids=["go_test"],
+        optional_task_ids=["go_race"],
+        go_concurrency=parallel,
+        touches_shared_state=shared,
+        write_synchronization=sync,
+    )
+    captured = []
+    output = {"decision": decision, "extra_task_ids": ["go_race"] if decision == "add" else [], "rationale": sync}
+
+    def answer(messages, info):
+        assert not info.function_tools
+        captured.extend(p.content for m in messages for p in m.parts if isinstance(p, UserPromptPart))
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    agent = registry.get("test_recommendation")
+    with agent.override(model=FunctionModel(answer)):
+        raw = await delegate_to_orchestration_agent(
+            "test_recommendation", json.dumps(context.model_dump(), indent=2), RECOMMENDATION_TASK
+        )
+    assert CheckRecommendation.parse_payload(raw).model_dump() == output
+    assert captured == [
+        f"Context from IDE:\n<ide_context>\n{context.model_dump_json()}\n</ide_context>\n\n"
+        f"Task:\n<user_task>\n{RECOMMENDATION_TASK}\n</user_task>"
+    ]
+
+
+@pytest.mark.parametrize("context,task", [('{"source":"private"}', RECOMMENDATION_TASK), ("{}", "private")])
+async def test_invalid_delegation_fails_before_inference(context, task):
+    response = await delegate_to_orchestration_agent("test_recommendation", context, task)
+    assert response.startswith("ERROR:") and "private" not in response
+
+
+@pytest.mark.parametrize("fixture_id,expected", [("sum_ok", "passed"), ("sum_regression", "failed")])
+async def test_qa_executes_real_bounded_go_fixture(fixture_id, expected):
+    assert await run_verification_fixture(fixture_id) == expected
+
+
+@pytest.mark.parametrize("error", ["runner missing", ""])
+async def test_fixture_without_evidence_is_unavailable(monkeypatch, error):
+    from pydantic_agents.core.tools import test_tools
+
+    async def unavailable(files, test_files):
+        return test_tools.TestRunResult(False, "private compiler output", error)
+
+    monkeypatch.setattr(test_tools, "run_test_suite", unavailable)
+    assert await run_verification_fixture("sum_ok") == "unavailable"

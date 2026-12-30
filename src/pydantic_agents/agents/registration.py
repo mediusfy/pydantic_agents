@@ -58,6 +58,7 @@ def _register_sdlc_agents() -> None:
     from pydantic_agents.agents.sre import sre_agent
     from pydantic_agents.agents.test_eng import test_eng_agent
     from pydantic_agents.agents.ux import ux_agent
+    from pydantic_agents.agents.verification import recommendation_agent
 
     registry.register("ba", ba_agent, ["ba", "requirements"])
     # Default deps for calls that pass none; documented, settings-driven placeholders (see default_org_context).
@@ -68,6 +69,7 @@ def _register_sdlc_agents() -> None:
     registry.register("devops", devops_agent, ["devops", "ci_cd", "deployment"], lambda: DevopsDeps())
     registry.register("docs", docs_agent, ["docs", "documentation"])
     registry.register("sre", sre_agent, ["sre", "infrastructure"])
+    registry.register("test_recommendation", recommendation_agent, ["test_recommendation"])
     registry.register("test_eng", test_eng_agent, ["test", "testing"])
     registry.register("review", review_agent, ["review", "code_review"], lambda: ReviewCriteria())
     registry.register("security", security_agent, ["security", "audit"], lambda: SecurityDeps())

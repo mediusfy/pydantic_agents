@@ -365,6 +365,15 @@ async def delegate_to_orchestration_agent(
             f"ERROR: context and task are {len(context) + len(task):,} characters together, over the "
             f"{settings.agent_request_max_chars:,} limit (agent_request_max_chars). Pass only the relevant excerpt."
         )
+    if capability == "test_recommendation":
+        from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
+
+        if task != RECOMMENDATION_TASK:
+            return "ERROR: expected the fixed recommendation question"
+        try:
+            context = GoObservations.parse_payload(context).model_dump_json()
+        except ValueError:
+            return "ERROR: invalid Go observations"
     run_token = run_id_var.set(run_id_var.get() or f"delegate_{uuid.uuid4().hex[:12]}")
 
     full_prompt = (

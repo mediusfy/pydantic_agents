@@ -37,11 +37,13 @@ REQUEST_OVERHEAD_BUDGET: dict[str, int] = {
     "service_engineer": 8_000,
     "sre": 10_500,
     "test_eng": 10_800,
+    "test_recommendation": 650,
     "ux": 8_700,
 }
 
 # Output for agents whose output validators reject what TestModel generates from the schema alone.
 VALID_OUTPUT: dict[str, Any] = {
+    "test_recommendation": {"decision": "baseline", "extra_task_ids": [], "rationale": "No shared writes."},
     "planner": {"goal": "g", "tasks": [{"id": "t1", "capability": "review", "prompt": "p", "dependencies": []}]},
 }
 

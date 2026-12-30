@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_ai import Agent
 
 from pydantic_agents.core.models.core import TestRunReport
@@ -8,7 +10,8 @@ qa_executor_prompt = """You are a QA Executor Agent. You run test suites that te
 Playwright specs) against the target codebase and report results — you do not write or modify tests yourself.
 
 Execution Protocol:
-- Run every test suite handed to you with `execute_test_suite`; do not skip or sample.
+- For a built-in Devbox fixture ID, use only run_verification_fixture. Report unavailable as unexecuted.
+- Run every other test suite handed to you with `execute_test_suite`; do not skip or sample.
 - Report results per acceptance-criterion id, matching the ids the Business Analyst assigned.
 - Call out zero-failure status explicitly; a single failing test means the suite fails, with no partial credit.
 - Report the coverage percentage achieved and list ids you could not execute in `unexecuted_criterion_ids`, with the \
@@ -23,3 +26,26 @@ qa_executor_agent = Agent(
     defer_model_check=True,
     retries=settings.agent_retries,
 )
+
+
+@qa_executor_agent.tool_plain
+async def run_verification_fixture(fixture_id: Literal["sum_ok", "sum_regression"]) -> str:
+    """Run a built-in synthetic Go fixture by ID. Return its bounded verdict without logs."""
+    from pydantic_agents.core.tools.test_tools import run_test_suite
+
+    targets = {"sum_ok": "a + b", "sum_regression": "a - b"}
+    expression = targets[fixture_id]
+    result = await run_test_suite(
+        {"sum.go": f"package fixture\nfunc Sum(a, b int) int {{ return {expression} }}\n"},
+        {
+            "sum_test.go": 'package fixture\nimport "testing"\n'
+            'func TestSum(t *testing.T) { if Sum(2, 3) != 5 { t.Fatal("wrong sum") } }\n'
+        },
+    )
+    if result.error:
+        return "unavailable"
+    if result.passed and "--- PASS: TestSum " in result.output:
+        return "passed"
+    if not result.passed and "--- FAIL: TestSum " in result.output:
+        return "failed"
+    return "unavailable"
