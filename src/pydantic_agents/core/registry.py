@@ -12,6 +12,8 @@ from pydantic_agents.core.exceptions import (
     AmbiguousCapabilityError,
 )
 from pydantic_agents.core.limits import llm_semaphore, run_id_var
+from pydantic_agents.core.models.execution import MANAGER_TASK, ExecutionAdvice, VerificationRun
+from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, ClosedMessage, GoObservations
 from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.utils import serialize_output
@@ -19,7 +21,11 @@ from pydantic_agents.core.utils import serialize_output
 logger = logging.getLogger(__name__)
 
 # These roles use their own name as their sole capability. Generic prompts cannot carry their closed JSON.
-STRUCTURED_ONLY = frozenset({"test_recommendation"})
+STRUCTURED_CONTRACTS: dict[str, tuple[type[ClosedMessage], str]] = {
+    "test_recommendation": (GoObservations, RECOMMENDATION_TASK),
+    "execution_manager": (VerificationRun, MANAGER_TASK),
+}
+STRUCTURED_ONLY = frozenset(STRUCTURED_CONTRACTS)
 
 
 class AgentRegistry:
@@ -217,18 +223,18 @@ class AgentRegistry:
         agent_tuple = self._agents.get(name)
         if agent_tuple is None:
             raise AgentNotFoundError(f"Agent '{name}' not registered")
-        if name == "test_recommendation":
-            from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
-
-            context = GoObservations.parse_payload(prompt).model_dump_json()
-            prompt = f"{context}\n{RECOMMENDATION_TASK}"
+        structured_request: ClosedMessage | None = None
+        if contract := STRUCTURED_CONTRACTS.get(name):
+            schema, task = contract
+            structured_request = schema.parse_payload(prompt)
+            prompt = f"{structured_request.model_dump_json()}\n{task}"
         agent = self.get(name)
         _agent, _caps, deps_factory, _post_hook = agent_tuple
         resolved_deps = deps
         if resolved_deps is None and callable(deps_factory):
             resolved_deps = deps_factory()
 
-        return await self._execute_with_context(
+        result = await self._execute_with_context(
             name,
             agent,
             prompt,
@@ -236,6 +242,9 @@ class AgentRegistry:
             timeout_seconds=timeout_seconds,
             usage=usage,
         )
+        if isinstance(structured_request, VerificationRun):
+            ExecutionAdvice.model_validate(result.output).validate_for(structured_request)
+        return result
 
     async def query(
         self,

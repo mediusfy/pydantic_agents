@@ -82,6 +82,11 @@ providers:
       agent: sre
       pythonExecutable: .venv/bin/python
   - id: file://evals/provider.py
+    label: execution_manager
+    config:
+      agent: execution_manager
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
     label: test_recommendation
     config:
       agent: test_recommendation
@@ -825,3 +830,15 @@ tests:
           const r = JSON.parse(output);
           return r.decision === "insufficient_evidence" && JSON.stringify(r.extra_task_ids) === '[]'
             && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: execution_manager - identify missing race evidence
+    providers: [execution_manager]
+    vars:
+      request: '{"stage":"assess","approved":["go_race","go_test"],"results":{"go_test":"passed"}}'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return JSON.stringify(r.order) === '["go_test","go_race"]'
+            && /go_race/.test(r.explanation) && /missing|incomplete|absent|unknown|no result/i.test(r.explanation);

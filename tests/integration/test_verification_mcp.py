@@ -115,7 +115,8 @@ async def test_fixed_task_required_even_for_valid_observations():
     assert reply == "ERROR: expected the fixed recommendation question"
 
 
-async def test_verification_excluded_from_generic_discovery():
+@pytest.mark.parametrize("name", ["execution_manager", "test_recommendation"])
+async def test_verification_excluded_from_generic_discovery(name):
     from pydantic_agents.agents.planner_agent import _available_capabilities
     from pydantic_agents.core.agy_bridge.agent_sync import build_agent_definition
     from pydantic_agents.core.agy_bridge.bridge_agent import BridgeAgent
@@ -124,7 +125,6 @@ async def test_verification_excluded_from_generic_discovery():
     from pydantic_agents.core.tools.a2a_tools import delegate_to_agent, discover_agent_capabilities
 
     register_all_agents()
-    name = "test_recommendation"
     assert name not in _available_capabilities()
     assert name not in discover_agent_capabilities(None)
     assert (await delegate_to_agent(None, name, "private", {})) == "ERROR: use structured MCP delegation"

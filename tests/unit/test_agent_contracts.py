@@ -37,18 +37,21 @@ REQUEST_OVERHEAD_BUDGET: dict[str, int] = {
     "service_engineer": 8_000,
     "sre": 10_500,
     "test_eng": 10_800,
+    "execution_manager": 550,
     "test_recommendation": 650,
     "ux": 8_700,
 }
 
 # Output for agents whose output validators reject what TestModel generates from the schema alone.
 VALID_OUTPUT: dict[str, Any] = {
+    "execution_manager": {"order": ["go_test"], "explanation": "Baseline required."},
     "test_recommendation": {"decision": "baseline", "extra_task_ids": [], "rationale": "No shared writes."},
     "planner": {"goal": "g", "tasks": [{"id": "t1", "capability": "review", "prompt": "p", "dependencies": []}]},
 }
 
 PROMPT = "Contract test: produce the smallest valid output."
 STRUCTURED_PROMPTS = {
+    "execution_manager": '{"stage":"plan","approved":["go_test"],"results":{}}',
     "test_recommendation": (
         '{"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],'
         '"go_concurrency":"unknown","touches_shared_state":"unknown","write_synchronization":"unknown"}'

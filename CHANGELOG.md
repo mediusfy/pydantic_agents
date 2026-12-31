@@ -14,6 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Execution manager for planning approved Go verification checks and assessing bounded evidence (#131).
 - Bind the Devbox pilot to a single gateway reply and keep the mandatory local check on outages (#132).
 - Devbox pilot: validate source-free Go observations and delegate optional race-check advice to a tool-free test specialist (#129).
 - Add an offline test of the single-worker expiry contract, including restart recovery and retained IPs (#133).

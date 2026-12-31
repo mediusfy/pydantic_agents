@@ -57,7 +57,7 @@ src/pydantic_agents/
       factory.py           # create_model(): routes model specs through LiteLLM/native providers
   agents/
     registration.py
-    (17 SDLC agents: cto, ba, backend, frontend, test_eng, review, security, ...)
+    (18 SDLC agents: cto, ba, backend, frontend, test_eng, review, security, ...)
 ```
 
 ## Devbox verification pilot
@@ -78,6 +78,22 @@ The baseline always runs. Only an approved `add` decision can request `go_race`.
 Keep the existing `testing` capability for Playwright artifacts. The separate `test_execution`
 role can run the synthetic `sum_ok` and `sum_regression` fixtures by ID. An unavailable
 runner provides no test evidence. Neither fixture represents the caller's checkout.
+
+Use the same delegation tool with capability `execution_manager` and task
+“Order the approved checks and explain any missing or failing evidence.”
+Its `context` is a JSON string such as
+`{"stage":"plan","approved":["go_test","go_race"],"results":{}}`.
+Use `assess` after execution with a map of approved IDs to `passed`, `failed`,
+`unknown` or `cancelled`. The response contains a run ID, a verdict derived from
+the results, and advice. Missing evidence prevents a pass. The manager has no
+tools and uses `EXECUTION_MANAGER_MODEL` (default `subagent`).
+
+Only the Mac dispatcher may claim a job. Use a private local SQLite file shared
+by all authorized clients in the same scope. Derive `execution_key` from the
+clean checkout, approved tasks and policy version. Start only when
+`ClaimStore.claim` returns `start=True`. Reconcile any uncertain attempt with
+the provider before recording release. A new request can start again after
+confirmed release. The service never receives the key or opens this file.
 
 ### Testing the session boundary
 
