@@ -8,7 +8,11 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
+
+from pydantic_agents.core.models.execution import CheckID
+
+_CHECK_IDS = frozenset(get_args(CheckID))
 
 _TOKEN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
 _SCHEMA = (
@@ -38,7 +42,7 @@ def execution_key(project: str, revision: str, tasks: Sequence[str], policy: str
     if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", revision):
         raise ValueError("Expected a complete lowercase Git revision")
     approved = sorted(set(tasks))
-    if "go_test" not in approved or set(approved) - {"go_test", "go_race"}:
+    if "go_test" not in approved or not _CHECK_IDS.issuperset(approved):
         raise ValueError("Invalid set of approved tasks")
     return json.dumps(["devbox-v1", project, revision, approved, policy], separators=(",", ":"))
 

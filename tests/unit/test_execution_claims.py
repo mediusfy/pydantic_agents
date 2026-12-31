@@ -1,14 +1,23 @@
 """Independent clients share a single admission and cannot replay a lost provider response."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
 
+from pydantic_agents.core.models.execution import VerificationRun
 from pydantic_agents.core.verification_claims import ClaimStore, execution_key
 
 SHA = "1" * 40
 TASKS = ["go_race", "go_test"]
+
+
+def test_every_manager_check_can_be_claimed_with_the_baseline():
+    checks = VerificationRun.model_json_schema()["properties"]["approved"]["items"]["enum"]
+    for check in checks:
+        key = execution_key("pilot", SHA, ["go_test", check], "v1")
+        assert json.loads(key)[3] == sorted({"go_test", check})
 
 
 def test_canonical_identity():
