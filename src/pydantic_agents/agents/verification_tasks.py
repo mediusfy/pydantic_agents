@@ -1,15 +1,15 @@
-"""Restricted planning and QA modes for the synthetic Devbox pilot."""
+"""Restricted planning, QA and SRE modes for the synthetic Devbox pilot."""
 
 import asyncio
 import json
 import uuid
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic_agents.agents.qa_executor import FixtureID
 from pydantic_agents.agents.qa_executor import run_verification_fixture as run_fixture
 from pydantic_agents.core.exceptions import AgentExecutionError, AgentNotFoundError
 from pydantic_agents.core.limits import run_id_var
-from pydantic_agents.core.models.core import TestRunReport
+from pydantic_agents.core.models.core import Artifact, TestRunReport
 from pydantic_agents.core.models.verification import ClosedMessage
 from pydantic_agents.core.planning import Plan
 from pydantic_agents.core.registry import instrumented_query, registry
@@ -73,6 +73,42 @@ async def _reproduce(context: str) -> dict[str, object]:
     return {"scope": "synthetic", "fixture_id": request.fixture_id, "result": evidence[0]}
 
 
+class Incident(ClosedMessage):
+    event: Literal["provisioning_failed", "timeout", "connection_lost", "release_failed"]
+    server: Literal["present", "absent", "unknown"]
+    owned_ips: Literal["present", "absent", "unknown"]
+
+
+IncidentRisk = Literal["retained_ip", "active_worker", "uncertain_ownership", "job_failure"]
+IncidentRecommendation = Literal["verify_inventory", "inspect_job", "escalate"]
+
+
+class Diagnosis(ClosedMessage):
+    risk: IncidentRisk
+    recommendation: IncidentRecommendation
+
+
+async def _diagnose(context: str) -> dict[str, object]:
+    """Advisory only. Neither provider identifiers nor actions are part of this interface."""
+    incident = Incident.parse_payload(context)
+    prompt = (
+        "Classify this synthetic Devbox incident after cleanup has started. Return an Artifact with "
+        "agent_name sre, empty files and exactly two metadata fields. "
+        f"Choose risk from {', '.join(get_args(IncidentRisk))}. "
+        f"Choose recommendation from {', '.join(get_args(IncidentRecommendation))}. "
+        "Do not retry, allocate, cancel or delete anything.\n" + incident.model_dump_json()
+    )
+    with registry.get("sre").override(tools=[], toolsets=[]):
+        raw = await instrumented_query(
+            capability="infrastructure", owner="sre", prompt=prompt, span_name="devbox.diagnose"
+        )
+    artifact = Artifact.model_validate_json(raw)
+    if artifact.agent_name != "sre" or artifact.files:
+        raise ValueError("Unexpected incident artifact")
+    advice = Diagnosis.model_validate(artifact.metadata)
+    return {"scope": "synthetic", "advice": advice.model_dump()}
+
+
 async def run_pilot_task(capability: str, owner: str | None, context: str) -> str:
     """Reject unsupported combinations before consulting any specialist."""
     token = run_id_var.set(f"pilot_{uuid.uuid4().hex}")
@@ -82,6 +118,8 @@ async def run_pilot_task(capability: str, owner: str | None, context: str) -> st
                 result = await _plan(context)
             elif capability == "test_execution" and owner in (None, "qa_executor"):
                 result = await _reproduce(context)
+            elif capability == "infrastructure" and owner in (None, "sre"):
+                result = await _diagnose(context)
             else:
                 return "ERROR: unsupported pilot request"
         return json.dumps({"run_id": run_id_var.get(), **result})
