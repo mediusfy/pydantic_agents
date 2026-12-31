@@ -57,8 +57,27 @@ src/pydantic_agents/
       factory.py           # create_model(): routes model specs through LiteLLM/native providers
   agents/
     registration.py
-    (16 SDLC agents: cto, ba, backend, frontend, test_eng, review, security, ...)
+    (17 SDLC agents: cto, ba, backend, frontend, test_eng, review, security, ...)
 ```
+
+## Devbox verification pilot
+
+The gateway can call `delegate_to_orchestration_agent` with capability `test_recommendation`.
+Set `task` to “Which optional check do these observations justify, and why?” and encode the
+following object as the JSON string `context`.
+
+```json
+{"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"present","write_synchronization":"not_observed"}
+```
+
+The [closed schema](src/pydantic_agents/core/models/verification.py) rejects extra or duplicate keys.
+Never include source, paths or logs. Generic context-enriching runners exclude this role even with an empty allowlist.
+The recommendation agent has no tools and uses
+`TEST_RECOMMENDATION_MODEL` (default `subagent`). Validate its reply before acting.
+The baseline always runs. Only an approved `add` decision can request `go_race`.
+Keep the existing `testing` capability for Playwright artifacts. The separate `test_execution`
+role can run the synthetic `sum_ok` and `sum_regression` fixtures by ID. An unavailable
+runner provides no test evidence. Neither fixture represents the caller's checkout.
 
 ## Setup
 

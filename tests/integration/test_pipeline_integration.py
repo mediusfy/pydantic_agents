@@ -471,6 +471,7 @@ class TestAgentRegistrationIntegration:
             "docs",
             "sre",
             "test_eng",
+            "test_recommendation",
             "qa_executor",
             "review",
             "security",
@@ -488,7 +489,7 @@ class TestAgentRegistrationIntegration:
 
         register_all_agents()
 
-        assert len(registry.list_agents()) == 16
+        assert len(registry.list_agents()) == 17
 
     def test_capability_index_is_populated(self):
         """Each agent's capabilities must be in the index.

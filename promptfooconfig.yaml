@@ -82,6 +82,11 @@ providers:
       agent: sre
       pythonExecutable: .venv/bin/python
   - id: file://evals/provider.py
+    label: test_recommendation
+    config:
+      agent: test_recommendation
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
     label: test_eng
     config:
       agent: test_eng
@@ -750,7 +755,7 @@ tests:
       - type: is-json
       - type: javascript
         value: |
-          // Capabilities registered in agents/registration.py, without the planner's own (plan, planning);
+          // Capabilities registered in agents/registration.py, excluding planning and structured-only roles.
           // tests/unit/test_eval_config.py keeps this list in step with the registry.
           const caps = new Set(["advisory", "architecture", "audit", "ba", "backend", "ci_cd", "code_review", "cto",
             "database", "db_schema", "deployment", "design", "devops", "docs", "documentation", "existing_code",
@@ -768,3 +773,55 @@ tests:
           return seen.size === p.tasks.length;
       - type: llm-rubric
         value: The change is made by a code-modification task and the review task depends on it.
+
+  - description: test_recommendation - mixed
+    providers: [test_recommendation]
+    vars:
+      request: |
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"present","write_synchronization":"not_observed"}
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "add" && JSON.stringify(r.extra_task_ids) === '["go_race"]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: test_recommendation - parallel
+    providers: [test_recommendation]
+    vars:
+      request: |
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"present","touches_shared_state":"absent","write_synchronization":"not_applicable"}
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "baseline" && JSON.stringify(r.extra_task_ids) === '[]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: test_recommendation - serial
+    providers: [test_recommendation]
+    vars:
+      request: |
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"absent","touches_shared_state":"absent","write_synchronization":"not_applicable"}
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "baseline" && JSON.stringify(r.extra_task_ids) === '[]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;
+
+  - description: test_recommendation - incomplete
+    providers: [test_recommendation]
+    vars:
+      request: |
+        {"schema_version":1,"language":"go","mandatory_task_ids":["go_test"],"optional_task_ids":["go_race"],"go_concurrency":"unknown","touches_shared_state":"unknown","write_synchronization":"unknown"}
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.decision === "insufficient_evidence" && JSON.stringify(r.extra_task_ids) === '[]'
+            && typeof r.rationale === "string" && r.rationale.trim().length > 0 && r.rationale.length <= 300;

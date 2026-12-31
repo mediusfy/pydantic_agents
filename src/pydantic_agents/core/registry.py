@@ -18,6 +18,9 @@ from pydantic_agents.core.utils import serialize_output
 
 logger = logging.getLogger(__name__)
 
+# These roles use their own name as their sole capability. Generic prompts cannot carry their closed JSON.
+STRUCTURED_ONLY = frozenset({"test_recommendation"})
+
 
 class AgentRegistry:
     def __init__(self):
@@ -214,6 +217,11 @@ class AgentRegistry:
         agent_tuple = self._agents.get(name)
         if agent_tuple is None:
             raise AgentNotFoundError(f"Agent '{name}' not registered")
+        if name == "test_recommendation":
+            from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
+
+            context = GoObservations.parse_payload(prompt).model_dump_json()
+            prompt = f"{context}\n{RECOMMENDATION_TASK}"
         agent = self.get(name)
         _agent, _caps, deps_factory, _post_hook = agent_tuple
         resolved_deps = deps

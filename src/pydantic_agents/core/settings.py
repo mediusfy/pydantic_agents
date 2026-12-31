@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     ba_model: str = "deepseek-v4-pro"
     backend_model: str = "deepseek-v4-pro"
     frontend_model: str = "deepseek-v4-pro"
+    test_recommendation_model: str = "subagent"
     test_model: str = "deepseek-v4-pro"
     sre_model: str = "deepseek-v4-pro"
     review_model: str = "deepseek-v4-pro"
