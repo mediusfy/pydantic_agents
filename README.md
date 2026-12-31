@@ -80,6 +80,22 @@ agent = registry.get("cto")  # tools are attached here, lazily
 result = await agent.run("Review this proposed service architecture...")
 ```
 
+## Local Go observations
+
+Run `go run ./cmd < fixture.go` from `tools/devbox-observe` on a trusted machine.
+The pilot takes one self-contained synthetic Go fixture on standard input. Pass only
+the affected function and its supporting declarations, up to 64 KiB. It parses and
+type-checks the fixture locally without executing it. The JSON result includes only
+the schema version, language, two fixed task lists, and observations of goroutine
+launches, shared writes and synchronization. Only this JSON can be delegated.
+
+The initial analysis recognizes direct writes to captured variables in inline
+goroutines, explicit mutex pairs and atomic updates. Treat captured writes as
+potentially shared. Unsupported launch targets, indirect writes and incomplete type
+information produce unknown observations. This limited analysis cannot establish
+race freedom. Keep mandatory checks even if the agent declines the race detector.
+Run `go vet ./...` and `go test -race ./...` in the same directory.
+
 ## Running evals
 
 `make eval` (or `promptfoo eval`) runs the promptfoo suite in `promptfooconfig.yaml`. The
