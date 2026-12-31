@@ -68,6 +68,9 @@ async def run_test_suite(files: dict[str, str], test_files: dict[str, str]) -> T
             return TestRunResult(False, "", f"test runner not installed: {e}")
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=TEST_EXECUTION_TIMEOUT)
+        except asyncio.CancelledError:
+            await kill_and_reap(proc)
+            raise
         except TimeoutError:
             await kill_and_reap(proc)
             return TestRunResult(False, "", "Timed out.")
