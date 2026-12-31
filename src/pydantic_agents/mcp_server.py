@@ -366,6 +366,10 @@ async def delegate_to_orchestration_agent(
             f"ERROR: context and task are {len(context) + len(task):,} characters together, over the "
             f"{settings.agent_request_max_chars:,} limit (agent_request_max_chars). Pass only the relevant excerpt."
         )
+    from pydantic_agents.agents.verification_tasks import PILOT_TASK, run_pilot_task
+
+    if task == PILOT_TASK:
+        return await run_pilot_task(capability, owner, context)
     if capability == "test_recommendation":
         from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
 

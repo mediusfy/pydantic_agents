@@ -100,6 +100,18 @@ in-process protocol checks. The simulated model deliberately gives the same
 answer to every fixture. Measure specialist judgment separately with fresh
 sessions and a blinded, independently scored set.
 
+For the separate synthetic checks, set `task` to exactly
+`Devbox synthetic verification v1` on `delegate_to_orchestration_agent`.
+Use the gateway identity. Do not retry under a generic task on failure.
+
+- With `planning`, send `{"approved":["go_test","go_race"]}` only when both
+  checks are already approved. The planner has no tools. Only the validated
+  order and run ID are returned. The Mac ignores all proposed prompts.
+- With `test_execution`, send `{"fixture_id":"sum_regression"}` or use
+  `sum_ok`. QA has one fixture tool. The response includes the run ID,
+  synthetic scope, fixture ID and observed result. A missing tool call or
+  contradictory report produces an error. Checkout results stay separate.
+
 ## Setup
 
 ```bash
