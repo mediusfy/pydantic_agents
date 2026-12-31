@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
@@ -180,7 +179,7 @@ async def test_pilot_deadline_is_scoped_and_expires_without_a_receipt(capability
         await asyncio.Event().wait()
 
     # Override only the module's clock. Cancellation still goes through a real timeout.
-    monkeypatch.setattr(verification_tasks, "asyncio", SimpleNamespace(timeout=expire))
+    monkeypatch.setattr(verification_tasks, "task_timeout", expire)
     monkeypatch.setattr(verification_tasks, "instrumented_query", blocked_query)
     result = await delegate_to_orchestration_agent(capability, context, PILOT_TASK)
     assert deadlines == [budget]

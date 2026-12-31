@@ -1,8 +1,8 @@
 """Restricted planning, QA and SRE modes for the synthetic Devbox pilot."""
 
-import asyncio
 import json
 import uuid
+from asyncio import timeout as task_timeout
 from typing import Literal, get_args
 
 from pydantic_agents.agents.qa_executor import FixtureID
@@ -118,7 +118,7 @@ async def run_pilot_task(capability: str, owner: str | None, context: str) -> st
     token = run_id_var.set(f"pilot_{uuid.uuid4().hex}")
     try:
         timeout = REPRODUCTION_TIMEOUT_SECONDS if capability == "test_execution" else ADVICE_TIMEOUT_SECONDS
-        async with asyncio.timeout(timeout):
+        async with task_timeout(timeout):
             if capability == "planning" and owner in (None, "planner"):
                 result = await _plan(context)
             elif capability == "test_execution" and owner in (None, "qa_executor"):
