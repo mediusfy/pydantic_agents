@@ -14,6 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Expose Devbox recommendations and execution advice through a separate MCP tool for clients without general delegation (#139).
 - Compare pre-allocation, active and current Hetzner inventory for the supervised Devbox expiry drill (#137).
 - Render a dedicated OpenClaw verifier and a matching Mac approval for the fixed Devbox pilot offline (#135).
 - Classify synthetic worker failures through a tool-free SRE request with no access to the release path (#134).

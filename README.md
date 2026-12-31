@@ -62,6 +62,15 @@ src/pydantic_agents/
 
 ## Devbox verification pilot
 
+For a client that only needs advice, scope its gateway identity to
+`pydantic_agents-advise_devbox` alone. The server tool `advise_devbox` takes
+`capability` (`test_recommendation` or `execution_manager`) and the JSON
+string `context` described below. The server supplies the fixed question.
+The tool cannot run fixtures, submit jobs or manage workers. Enforce caller
+identity and tool permissions at the gateway. Verify that general delegation
+and other tools are denied before enabling a client. Registering this tool
+does not grant a client access.
+
 The gateway can call `delegate_to_orchestration_agent` with capability `test_recommendation`.
 Set `task` to “Which optional check do these observations justify, and why?” and encode the
 following object as the JSON string `context`.

@@ -14,7 +14,7 @@ import glob
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 import logfire
 from mcp.server.fastmcp import FastMCP
@@ -435,6 +435,19 @@ async def delegate_to_orchestration_agent(
         return f"ERROR: {e}"
     finally:
         run_id_var.reset(run_token)
+
+
+DevboxCapability = Literal["test_recommendation", "execution_manager"]
+
+
+@mcp.tool()
+async def advise_devbox(capability: DevboxCapability, context: str) -> str:
+    """Recommend Go checks from GoObservations or plan/assess a VerificationRun. Pass only source-free JSON."""
+    # Keep this grant independent of future registry additions, including for direct Python callers.
+    if capability not in get_args(DevboxCapability):
+        return "ERROR: unsupported Devbox capability"
+    _, task = STRUCTURED_CONTRACTS[capability]
+    return await delegate_to_orchestration_agent(capability, context, task)
 
 
 @mcp.tool()
