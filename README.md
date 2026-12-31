@@ -127,6 +127,11 @@ Use the gateway identity. Do not retry under a generic task on failure.
   `sum_ok`. QA has one fixture tool. The response includes the run ID,
   synthetic scope, fixture ID and observed result. A missing tool call or
   contradictory report produces an error. Checkout results stay separate.
+- With `infrastructure`, send only a synthetic event and inventory states such as
+  `{"event":"release_failed","server":"absent","owned_ips":"present"}`.
+  Start cleanup independently before requesting advice. SRE has no tools and
+  returns a risk category and a recommendation. Only verified provider
+  inventory can release a slot. Never use the response to authorize a retry.
 
 ## Setup
 
