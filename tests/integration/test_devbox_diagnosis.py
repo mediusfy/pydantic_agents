@@ -9,7 +9,7 @@ from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from pydantic_agents.agents.registration import register_all_agents
-from pydantic_agents.agents.verification_tasks import PILOT_TASK
+from pydantic_agents.agents.verification_tasks import PILOT_TASK, Diagnosis
 from pydantic_agents.core.registry import registry
 from pydantic_agents.mcp_server import delegate_to_orchestration_agent
 from scripts.devbox_lease import Inventory, LeaseBook, Release
@@ -55,6 +55,8 @@ async def test_slow_diagnosis_cannot_delay_release(tmp_path, owner):
                 proceed.set()
             result = json.loads(await task)
     assert len(prompts) == 1 and marker not in prompts[0]
+    for field, schema in Diagnosis.model_json_schema()["properties"].items():
+        assert f"Choose {field} from {', '.join(schema['enum'])}." in prompts[0]
     assert json.loads(prompts[0].splitlines()[-1]) == INCIDENT
     assert result.pop("run_id").startswith("pilot_")
     assert result == {"scope": "synthetic", "advice": ADVICE}

@@ -3,7 +3,7 @@
 import asyncio
 import json
 import uuid
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic_agents.agents.qa_executor import FixtureID
 from pydantic_agents.agents.qa_executor import run_verification_fixture as run_fixture
@@ -79,9 +79,13 @@ class Incident(ClosedMessage):
     owned_ips: Literal["present", "absent", "unknown"]
 
 
+IncidentRisk = Literal["retained_ip", "active_worker", "uncertain_ownership", "job_failure"]
+IncidentRecommendation = Literal["verify_inventory", "inspect_job", "escalate"]
+
+
 class Diagnosis(ClosedMessage):
-    risk: Literal["retained_ip", "active_worker", "uncertain_ownership", "job_failure"]
-    recommendation: Literal["verify_inventory", "inspect_job", "escalate"]
+    risk: IncidentRisk
+    recommendation: IncidentRecommendation
 
 
 async def _diagnose(context: str) -> dict[str, object]:
@@ -89,9 +93,10 @@ async def _diagnose(context: str) -> dict[str, object]:
     incident = Incident.parse_payload(context)
     prompt = (
         "Classify this synthetic Devbox incident after cleanup has started. Return an Artifact with "
-        "agent_name sre, empty files and exactly two metadata fields. Choose risk from retained_ip, "
-        "active_worker, uncertain_ownership, job_failure. Choose recommendation from verify_inventory, "
-        "inspect_job, escalate. Do not retry, allocate, cancel or delete anything.\n" + incident.model_dump_json()
+        "agent_name sre, empty files and exactly two metadata fields. "
+        f"Choose risk from {', '.join(get_args(IncidentRisk))}. "
+        f"Choose recommendation from {', '.join(get_args(IncidentRecommendation))}. "
+        "Do not retry, allocate, cancel or delete anything.\n" + incident.model_dump_json()
     )
     with registry.get("sre").override(tools=[], toolsets=[]):
         raw = await instrumented_query(
