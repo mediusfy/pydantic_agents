@@ -1,6 +1,8 @@
 """Exercise the actual planner, QA tool, and model-output validation over MCP."""
 
+import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
@@ -118,7 +120,6 @@ async def test_wrong_or_duplicate_fixture_never_runs_extra_work(monkeypatch, req
 
 @pytest.mark.parametrize("stage", ["module", "suite"])
 async def test_outer_cancellation_reaps_active_child(stage, tmp_path, monkeypatch):
-    import asyncio
     import sys
 
     from pydantic_agents.core.tools import go_common, test_tools
@@ -152,3 +153,36 @@ async def test_outer_cancellation_reaps_active_child(stage, tmp_path, monkeypatc
             if child.returncode is None:
                 child.kill()
                 await child.wait()
+
+
+@pytest.mark.parametrize(
+    "capability,context,budget",
+    [
+        ("test_execution", '{"fixture_id":"sum_ok"}', 110),
+        ("planning", '{"approved":["go_test","go_race"]}', 30),
+        ("infrastructure", '{"event":"timeout","server":"unknown","owned_ips":"unknown"}', 30),
+    ],
+)
+async def test_pilot_deadline_is_scoped_and_expires_without_a_receipt(capability, context, budget, monkeypatch):
+    from pydantic_agents.agents import verification_tasks
+    from pydantic_agents.core.limits import run_id_var
+
+    register_all_agents()
+    previous = run_id_var.get()
+    deadlines = []
+    real_timeout = asyncio.timeout
+
+    def expire(delay):
+        deadlines.append(delay)
+        return real_timeout(0)
+
+    async def blocked_query(**kwargs):
+        await asyncio.Event().wait()
+
+    # Override only the module's clock. Cancellation still goes through a real timeout.
+    monkeypatch.setattr(verification_tasks, "asyncio", SimpleNamespace(timeout=expire))
+    monkeypatch.setattr(verification_tasks, "instrumented_query", blocked_query)
+    result = await delegate_to_orchestration_agent(capability, context, PILOT_TASK)
+    assert deadlines == [budget]
+    assert result == "ERROR: unverified pilot result"
+    assert run_id_var.get() == previous

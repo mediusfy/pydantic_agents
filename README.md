@@ -127,6 +127,8 @@ Use the gateway identity. Do not retry under a generic task on failure.
   `sum_ok`. QA has one fixture tool. The response includes the run ID,
   synthetic scope, fixture ID and observed result. A missing tool call or
   contradictory report produces an error. Checkout results stay separate.
+  This reproduction has a 110-second total deadline for setup, the Go test and
+  both model turns. Planning and incident advice each retain their 30-second limit.
 - With `infrastructure`, send only a synthetic event and inventory states such as
   `{"event":"release_failed","server":"absent","owned_ips":"present"}`.
   Start cleanup independently before requesting advice. SRE has no tools and

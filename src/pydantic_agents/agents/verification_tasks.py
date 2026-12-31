@@ -15,6 +15,10 @@ from pydantic_agents.core.planning import Plan
 from pydantic_agents.core.registry import instrumented_query, registry
 
 PILOT_TASK = "Devbox synthetic verification v1"
+ADVICE_TIMEOUT_SECONDS = 30
+# A cold Go suite alone can take 60s. Leave room for setup and both model turns
+# while keeping the entire reproduction inside the pilot client's 120s deadline.
+REPRODUCTION_TIMEOUT_SECONDS = 110
 PLAN_PROMPT = (
     "Plan exactly two tasks with capability test_execution. Use IDs go_test and go_race. "
     "The baseline must finish before the optional race check. Do not execute anything."
@@ -113,7 +117,8 @@ async def run_pilot_task(capability: str, owner: str | None, context: str) -> st
     """Reject unsupported combinations before consulting any specialist."""
     token = run_id_var.set(f"pilot_{uuid.uuid4().hex}")
     try:
-        async with asyncio.timeout(30):
+        timeout = REPRODUCTION_TIMEOUT_SECONDS if capability == "test_execution" else ADVICE_TIMEOUT_SECONDS
+        async with asyncio.timeout(timeout):
             if capability == "planning" and owner in (None, "planner"):
                 result = await _plan(context)
             elif capability == "test_execution" and owner in (None, "qa_executor"):
