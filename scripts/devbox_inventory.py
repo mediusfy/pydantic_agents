@@ -121,6 +121,8 @@ def main() -> None:
             return
         before = Snapshot.model_validate_json(args.before.read_bytes())
         active = Snapshot.model_validate_json(args.active.read_bytes())
+        if before.context != args.context or active.context != args.context:
+            raise ValueError("Context changed")
         verify(before, active, inventory(args.context), args.server_id)
         print("Bound server and its new primary IPs absent. Other IDs and assignments match the baseline.")
     except ValidationError:

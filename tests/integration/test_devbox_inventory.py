@@ -19,6 +19,7 @@ def provider(tmp_path):
         """#!/usr/bin/env python3
 import os, sys
 from pathlib import Path
+Path("provider-called").touch()
 assert not any(k.startswith("HCLOUD_") for k in os.environ)
 assert sys.argv[1:3] == ["--context", "personal"]
 assert sys.argv[3] in ("server", "primary-ip")
@@ -73,6 +74,16 @@ def test_read_only_drill(tmp_path, provider):
     assert run(tmp_path, *check).returncode == 0
     (tmp_path / "primary-ip").unlink()
     assert run(tmp_path, *check).returncode == 2
+
+
+@pytest.mark.parametrize("before,active", [("other", "personal"), ("personal", "other"), ("other", "other")])
+def test_context_mismatch_never_queries_provider(tmp_path, provider, before, active):
+    for path, context in (("before", before), ("active", active)):
+        (tmp_path / path).write_text(json.dumps({"context": context, "servers": [1], "assignments": []}))
+    result = run(tmp_path, "verify", "--before", "before", "--active", "active", "--server-id", "2")
+    assert result.returncode == 2
+    assert "Context changed" in result.stderr
+    assert not (tmp_path / "provider-called").exists()
 
 
 @pytest.mark.parametrize(
