@@ -95,6 +95,39 @@ clean checkout, approved tasks and policy version. Start only when
 the provider before recording release. A new request can start again after
 confirmed release. The service never receives the key or opens this file.
 
+### Testing the session boundary
+
+Use [plan_checks](src/pydantic_agents/verification_pilot.py) on the Mac with
+validated output from the fixture analyzer. Provide an authenticated node
+exchange for an eligible synthetic fixture or pass `None` to skip delegation.
+The gateway calls `delegate` with its existing MCP session and a trace ID from
+the transport. Map authorization and transport failures to `OSError`. Never send
+the Mac scope, logs, source or a credential in the envelope.
+
+Each request accepts one reply within 30 seconds. A missing capability, denied
+session, expired reply or invalid response keeps the local baseline.
+Malformed local data returns `invalid_observations` without attempting delegation. Pass the
+freshly resolved scope to `Plan.commands` before execution. Stop if it changed.
+This adapter neither opens a connection nor starts a job. Session integration,
+provider policy and worker cleanup remain separate.
+
+Run `uv run pytest tests/integration/test_verification_pilot.py` for the
+in-process protocol checks. The simulated model deliberately gives the same
+answer to every fixture. Measure specialist judgment separately with fresh
+sessions and a blinded, independently scored set.
+
+For the separate synthetic checks, set `task` to exactly
+`Devbox synthetic verification v1` on `delegate_to_orchestration_agent`.
+Use the gateway identity. Do not retry under a generic task on failure.
+
+- With `planning`, send `{"approved":["go_test","go_race"]}` only when both
+  checks are already approved. The planner has no tools. Only the validated
+  order and run ID are returned. The Mac ignores all proposed prompts.
+- With `test_execution`, send `{"fixture_id":"sum_regression"}` or use
+  `sum_ok`. QA has one fixture tool. The response includes the run ID,
+  synthetic scope, fixture ID and observed result. A missing tool call or
+  contradictory report produces an error. Checkout results stay separate.
+
 ## Setup
 
 ```bash

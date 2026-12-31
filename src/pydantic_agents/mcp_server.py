@@ -386,6 +386,7 @@ async def delegate_to_orchestration_agent(
     owner=<agent_name> to disambiguate.
     """
     from pydantic_agents.agents.registration import register_all_agents
+    from pydantic_agents.agents.verification_tasks import PILOT_TASK, run_pilot_task
     from pydantic_agents.core.exceptions import AgentExecutionError, AgentNotFoundError, AmbiguousCapabilityError
     from pydantic_agents.core.registry import instrumented_query
 
@@ -398,6 +399,8 @@ async def delegate_to_orchestration_agent(
         )
     if capability == "execution_manager":
         return await _manage_verification(context, task, owner)
+    if task == PILOT_TASK:
+        return await run_pilot_task(capability, owner, context)
     if capability == "test_recommendation":
         from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
 
