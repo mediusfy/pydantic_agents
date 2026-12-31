@@ -3,6 +3,7 @@
 import asyncio
 import json
 import random
+import shutil
 import subprocess
 from dataclasses import replace
 from functools import partial
@@ -147,6 +148,11 @@ async def test_baseline_survives_failure_and_exit_stays_red(tmp_path):
 
     plan = await plan_checks(SCOPE, observations(CASES[2]), invalid)
     assert plan.status == "rejected" and plan.commands(SCOPE) == (BASELINE,)
+    if shutil.which("go") is None:
+        from pydantic_agents.agents.qa_executor import run_verification_fixture
+
+        assert await run_verification_fixture("sum_regression") == "unavailable"
+        return
     (tmp_path / "go.mod").write_text("module synthetic\n\ngo 1.21\n")
     (tmp_path / "sum_test.go").write_text(
         'package synthetic\nimport "testing"\nfunc TestSum(t *testing.T){if 1+1!=3 { t.Error("regression") }}\n'
@@ -172,3 +178,23 @@ async def test_invalid_local_input_never_reaches_gateway():
             await plan_checks(SCOPE, observations(), unused, timeout=timeout)
         with pytest.raises(ValueError, match="Timeout"):
             await plan_checks(SCOPE, observations(), None, timeout=timeout)
+
+
+@pytest.mark.parametrize("case", [CASES[1], CASES[2], CASES[3]])
+async def test_applied_non_add_decision_keeps_only_the_baseline(case):
+    async def exchange(payload):
+        return json.dumps(
+            {
+                "request_id": json.loads(payload)["request_id"],
+                "recommendation": {
+                    "decision": case[-1],
+                    "extra_task_ids": [],
+                    "rationale": "No shared write established.",
+                },
+                "trace_id": "t2",
+            }
+        )
+
+    plan = await plan_checks(SCOPE, observations(case), exchange)
+    assert plan.status == "applied"
+    assert plan.commands(SCOPE) == (BASELINE,)
