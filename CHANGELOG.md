@@ -14,6 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
+- Add an offline test of the single-worker expiry contract, including restart recovery and retained IPs (#133).
 - `tests/unit/test_agent_contracts.py`: every registered agent runs end to end through `registry.run` with a fake
   model (no network): it must produce its declared output type, send a system prompt, describe every tool it is
   given, and keep its system prompt plus tool schemas under a per-agent character budget (`REQUEST_OVERHEAD_BUDGET`),

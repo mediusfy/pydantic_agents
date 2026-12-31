@@ -105,6 +105,25 @@ Add a case by appending to `tests:` in `promptfooconfig.yaml`, or cover another 
 a new `providers:` entry whose `config.agent` is its registry name. Give a case
 `providers: [label]` to run it against that agent only; without it the case runs against every provider.
 
+## Checking the Devbox expiry contract offline
+
+Run `uv run pytest tests/unit/test_devbox_lease.py`. The [lease ledger](scripts/devbox_lease.py)
+is a reference for a single independent cleanup host. No provider client, credentials
+or scheduler are installed by this test.
+
+1. The Mac authorizes the project, reserves the budget and registers an attempt before creation.
+   The deadline must fit the job plus cleanup and be at most 55 minutes away.
+2. Bind a unique server and its owned IPs from complete project inventory. A late
+   binding is retained for cleanup and cannot authorize an upload.
+3. On completion or expiry, reconcile with fresh inventory. Recheck project, marker
+   and exact resource ID at the provider before each action. Poll after each deletion.
+   Only confirmed absence of both server and owned IPs retires the schedule.
+4. An unresolved binding or incomplete inventory holds the slot. Alert and reconcile
+   by the original attempt marker. Never start a replacement on a lost response.
+
+Keep unattended allocation disabled pending an independent host, scoped permissions
+and a supervised offline-Mac deletion drill. A guest shutdown alone cannot prove release.
+
 ## Checking a deploy
 
 `make smoke-deploy` (`scripts/post_deploy_smoke.py`) calls `run_review` and `run_security` once each through the
