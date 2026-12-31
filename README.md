@@ -99,6 +99,22 @@ agent = registry.get("cto")  # tools are attached here, lazily
 result = await agent.run("Review this proposed service architecture...")
 ```
 
+## Local Go observations
+
+Run `go run ./cmd < fixture.go` from `tools/devbox-observe` on a trusted machine.
+The pilot takes one self-contained synthetic Go fixture on standard input. Pass only
+the affected function and its supporting declarations, up to 64 KiB. It parses and
+type-checks the fixture locally without executing it. The JSON result includes only
+the schema version, language, two fixed task lists, and observations of goroutine
+launches, shared writes and synchronization. Only this JSON can be delegated.
+
+The initial analysis recognizes direct writes to captured variables in inline
+goroutines, explicit mutex pairs and atomic updates. Treat captured writes as
+potentially shared. Unsupported launch targets, indirect writes and incomplete type
+information produce unknown observations. This limited analysis cannot establish
+race freedom. Keep mandatory checks even if the agent declines the race detector.
+Run `go vet ./...` and `go test -race ./...` in the same directory.
+
 ## Running evals
 
 `make eval` (or `promptfoo eval`) runs the promptfoo suite in `promptfooconfig.yaml`. The
@@ -123,6 +139,25 @@ curl -s "$LITELLM_BASE_URL/v1/models" -H "Authorization: Bearer $LITELLM_VIRTUAL
 Add a case by appending to `tests:` in `promptfooconfig.yaml`, or cover another agent with
 a new `providers:` entry whose `config.agent` is its registry name. Give a case
 `providers: [label]` to run it against that agent only; without it the case runs against every provider.
+
+## Checking the Devbox expiry contract offline
+
+Run `uv run pytest tests/unit/test_devbox_lease.py`. The [lease ledger](scripts/devbox_lease.py)
+is a reference for a single independent cleanup host. No provider client, credentials
+or scheduler are installed by this test.
+
+1. The Mac authorizes the project, reserves the budget and registers an attempt before creation.
+   The deadline must fit the job plus cleanup and be at most 55 minutes away.
+2. Bind a unique server and its owned IPs from complete project inventory. A late
+   binding is retained for cleanup and cannot authorize an upload.
+3. On completion or expiry, reconcile with fresh inventory. Recheck project, marker
+   and exact resource ID at the provider before each action. Poll after each deletion.
+   Only confirmed absence of both server and owned IPs retires the schedule.
+4. An unresolved binding or incomplete inventory holds the slot. Alert and reconcile
+   by the original attempt marker. Never start a replacement on a lost response.
+
+Keep unattended allocation disabled pending an independent host, scoped permissions
+and a supervised offline-Mac deletion drill. A guest shutdown alone cannot prove release.
 
 ## Checking a deploy
 

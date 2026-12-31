@@ -15,10 +15,12 @@ fresh **Unreleased** section above it.
 
 ### Added
 - Devbox pilot: validate source-free Go observations and delegate optional race-check advice to a tool-free test specialist (#129).
+- Add an offline test of the single-worker expiry contract, including restart recovery and retained IPs (#133).
 - `tests/unit/test_agent_contracts.py`: every registered agent runs end to end through `registry.run` with a fake
   model (no network): it must produce its declared output type, send a system prompt, describe every tool it is
   given, and keep its system prompt plus tool schemas under a per-agent character budget (`REQUEST_OVERHEAD_BUDGET`),
   since tool schemas are resent on every request.
+- Local Devbox Go fixture observer with a closed metadata output and an offline race-tested CLI.
 - Eval cases for the eight agents that had none: `frontend`, `database`, `devops`, `docs`, `sre`, `test_eng`, `ux`
   and `planner`, each with deterministic checks first and one rubric.
 - `make eval AGENT=review` (or `AGENT='review|security'`) runs only those agents' cases from a config that
