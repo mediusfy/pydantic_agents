@@ -6,7 +6,7 @@ from threading import Barrier
 
 import pytest
 
-from pydantic_agents.core.models.execution import VerificationRun
+from pydantic_agents.core.models.execution import ExecutionAdvice, VerificationRun
 from pydantic_agents.core.verification_claims import ClaimStore, execution_key
 
 SHA = "1" * 40
@@ -18,6 +18,12 @@ def test_every_manager_check_can_be_claimed_with_the_baseline():
     for check in checks:
         key = execution_key("pilot", SHA, ["go_test", check], "v1")
         assert json.loads(key)[3] == sorted({"go_test", check})
+
+
+def test_manager_and_advice_accept_the_full_catalogue():
+    for model, field in ((VerificationRun, "approved"), (ExecutionAdvice, "order")):
+        schema = model.model_json_schema()["properties"][field]
+        assert schema["maxItems"] == len(schema["items"]["enum"])
 
 
 def test_canonical_identity():

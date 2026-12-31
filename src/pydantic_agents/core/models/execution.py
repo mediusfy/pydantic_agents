@@ -1,6 +1,6 @@
 """Source-free execution advice. The client owns the actual exit codes and verdict."""
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -8,12 +8,14 @@ from pydantic_agents.core.models.verification import ClosedMessage
 
 MANAGER_TASK = "Order the approved checks and explain any missing or failing evidence."
 CheckID = Literal["go_test", "go_race"]
+CHECK_IDS = frozenset(get_args(CheckID))
+CheckList = Annotated[list[CheckID], Field(min_length=1, max_length=len(CHECK_IDS))]
 State = Literal["passed", "failed", "cancelled", "unknown"]
 
 
 class VerificationRun(ClosedMessage):
     stage: Literal["plan", "assess"]
-    approved: list[CheckID] = Field(min_length=1, max_length=2)
+    approved: CheckList
     results: dict[CheckID, State]
 
     @model_validator(mode="after")
@@ -37,7 +39,7 @@ class VerificationRun(ClosedMessage):
 
 
 class ExecutionAdvice(ClosedMessage):
-    order: list[CheckID] = Field(min_length=1, max_length=2)
+    order: CheckList
     explanation: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
     def validate_for(self, run: VerificationRun) -> None:
