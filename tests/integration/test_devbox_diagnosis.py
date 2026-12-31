@@ -22,7 +22,8 @@ async def diagnose(context=INCIDENT, owner="sre"):
     return await delegate_to_orchestration_agent("infrastructure", json.dumps(context), PILOT_TASK, owner)
 
 
-async def test_slow_diagnosis_cannot_delay_release(tmp_path):
+@pytest.mark.parametrize("owner", ["sre", None])
+async def test_slow_diagnosis_cannot_delay_release(tmp_path, owner):
     register_all_agents()
     marker = "a" * 32
     ledger = LeaseBook(tmp_path / "monitor")
@@ -44,7 +45,7 @@ async def test_slow_diagnosis_cannot_delay_release(tmp_path):
 
     with registry.get("sre").override(model=FunctionModel(stalled)):
         async with asyncio.timeout(5):
-            task = asyncio.create_task(diagnose())
+            task = asyncio.create_task(diagnose(owner=owner))
             try:
                 await started.wait()
                 assert ledger.pending() is not None
