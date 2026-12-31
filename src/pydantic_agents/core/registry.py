@@ -13,7 +13,7 @@ from pydantic_agents.core.exceptions import (
 )
 from pydantic_agents.core.limits import llm_semaphore, run_id_var
 from pydantic_agents.core.models.execution import MANAGER_TASK, VerificationRun
-from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
+from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, ClosedMessage, GoObservations
 from pydantic_agents.core.session_recorder import current_run_context
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.utils import serialize_output
@@ -21,7 +21,7 @@ from pydantic_agents.core.utils import serialize_output
 logger = logging.getLogger(__name__)
 
 # These roles use their own name as their sole capability. Generic prompts cannot carry their closed JSON.
-STRUCTURED_CONTRACTS: dict[str, tuple[type[GoObservations] | type[VerificationRun], str]] = {
+STRUCTURED_CONTRACTS: dict[str, tuple[type[ClosedMessage], str]] = {
     "test_recommendation": (GoObservations, RECOMMENDATION_TASK),
     "execution_manager": (VerificationRun, MANAGER_TASK),
 }
