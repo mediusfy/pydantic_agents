@@ -246,6 +246,32 @@ or scheduler are installed by this test.
 Keep unattended allocation disabled pending an independent host, scoped permissions
 and a supervised offline-Mac deletion drill. A guest shutdown alone cannot prove release.
 
+### Checking provider inventory during the supervised drill
+
+Use [devbox_inventory.py](scripts/devbox_inventory.py) with a trusted `hcloud` CLI and a named
+context on the observing host. Verify its project independently first. The script runs only
+`server list` and `primary-ip list`. It ignores environment overrides and uses the CLI's
+normal config under the current home directory. Keep the context and its credentials unchanged
+throughout the drill. Use a project with an existing reference server.
+
+1. Before allocation, capture the baseline. Use a new private directory for each drill.
+2. Once the separate controller has bound the worker, capture the active state. Record
+   the numeric provider server ID from that binding, never from a name or list position.
+3. After the controller reports cleanup, verify against fresh provider inventory.
+
+```bash
+uv run python scripts/devbox_inventory.py --context "$PROJECT_CONTEXT" capture "$DRILL_DIR/before.json"
+uv run python scripts/devbox_inventory.py --context "$PROJECT_CONTEXT" capture "$DRILL_DIR/active.json"
+uv run python scripts/devbox_inventory.py --context "$PROJECT_CONTEXT" verify \
+  --before "$DRILL_DIR/before.json" --active "$DRILL_DIR/active.json" --server-id "$BOUND_SERVER_ID"
+```
+
+Snapshots contain the context name, numeric IDs and IP assignments. The script refuses
+to overwrite them. It expects exactly one new server with new primary IPs. A retained IP,
+an unrelated inventory change, conflicting listings or a read failure prevents confirmation.
+Investigate any failure before reusing the slot. This comparison checks IDs and assignments
+at observation time. It cannot authorize deletion, prove continuous isolation or retire a lease.
+
 ## Checking a deploy
 
 `make smoke-deploy` (`scripts/post_deploy_smoke.py`) calls `run_review` and `run_security` once each through the
