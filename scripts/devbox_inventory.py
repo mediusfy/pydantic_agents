@@ -85,10 +85,10 @@ def inventory(context: str) -> Snapshot:
     )
 
 
-def verify(before: Snapshot, active: Snapshot, current: Snapshot, server_id: int) -> None:
+def verify_allocation(before: Snapshot, active: Snapshot, server_id: int) -> None:
     """Compare the exact bound worker against a stable baseline, never a name or slot."""
     server_id = TypeAdapter(ResourceID).validate_python(server_id)
-    if before.context != active.context or current.context != before.context:
+    if before.context != active.context:
         raise ValueError("Context changed")
     baseline = set(before.servers)
     if server_id in baseline or set(active.servers) != baseline | {server_id}:
@@ -98,7 +98,13 @@ def verify(before: Snapshot, active: Snapshot, current: Snapshot, server_id: int
         raise ValueError("Expected new primary IPs on the bound server")
     if {(ip, owner) for ip, owner in active.assignments if ip not in owned} != set(before.assignments):
         raise ValueError("Unrelated IP inventory changed during allocation")
-    if set(current.servers) != baseline or set(current.assignments) != set(before.assignments):
+
+
+def verify_release(before: Snapshot, current: Snapshot) -> None:
+    """Require the project inventory to return to its original state."""
+    if current.context != before.context:
+        raise ValueError("Context changed")
+    if set(current.servers) != set(before.servers) or set(current.assignments) != set(before.assignments):
         raise ValueError("Release unconfirmed or unrelated inventory changed")
 
 
@@ -121,9 +127,10 @@ def main() -> None:
             return
         before = Snapshot.model_validate_json(args.before.read_bytes())
         active = Snapshot.model_validate_json(args.active.read_bytes())
-        if before.context != args.context or active.context != args.context:
+        if before.context != args.context:
             raise ValueError("Context changed")
-        verify(before, active, inventory(args.context), args.server_id)
+        verify_allocation(before, active, args.server_id)
+        verify_release(before, inventory(args.context))
         print("Bound server and its new primary IPs absent. Other IDs and assignments match the baseline.")
     except ValidationError:
         parser.error("Invalid inventory or context. Release unconfirmed.")

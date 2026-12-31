@@ -76,13 +76,23 @@ def test_read_only_drill(tmp_path, provider):
     assert run(tmp_path, *check).returncode == 2
 
 
-@pytest.mark.parametrize("before,active", [("other", "personal"), ("personal", "other"), ("other", "other")])
-def test_context_mismatch_never_queries_provider(tmp_path, provider, before, active):
-    for path, context in (("before", before), ("active", active)):
-        (tmp_path / path).write_text(json.dumps({"context": context, "servers": [1], "assignments": []}))
-    result = run(tmp_path, "verify", "--before", "before", "--active", "active", "--server-id", "2")
+@pytest.mark.parametrize(
+    "before,active,server_id,error",
+    [
+        ("other", "personal", "2", "Context changed"),
+        ("personal", "other", "2", "Context changed"),
+        ("other", "other", "2", "Context changed"),
+        ("personal", "personal", "0", "Invalid inventory"),
+        ("personal", "personal", "-1", "Invalid inventory"),
+        ("personal", "personal", "3", "Expected exactly the bound server"),
+    ],
+)
+def test_invalid_allocation_never_queries_provider(tmp_path, provider, before, active, server_id, error):
+    (tmp_path / "before").write_text(json.dumps({"context": before, "servers": [1], "assignments": []}))
+    (tmp_path / "active").write_text(json.dumps({"context": active, "servers": [1, 2], "assignments": [[22, 2]]}))
+    result = run(tmp_path, "verify", "--before", "before", "--active", "active", "--server-id", server_id)
     assert result.returncode == 2
-    assert "Context changed" in result.stderr
+    assert error in result.stderr
     assert not (tmp_path / "provider-called").exists()
 
 

@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from scripts.devbox_inventory import Snapshot, verify
+from scripts.devbox_inventory import Snapshot, verify_allocation, verify_release
 
 BEFORE = Snapshot(context="personal", servers=[1], assignments=[(11, 1), (12, None)])
 ACTIVE = Snapshot(context="personal", servers=[1, 2], assignments=[(11, 1), (12, None), (21, 2), (22, 2)])
@@ -11,7 +11,8 @@ ACTIVE = Snapshot(context="personal", servers=[1, 2], assignments=[(11, 1), (12,
 
 def test_confirm_exact_release_independent_of_order():
     final = Snapshot(context="personal", servers=[1], assignments=[(12, None), (11, 1)])
-    verify(BEFORE, ACTIVE, final, 2)
+    verify_allocation(BEFORE, ACTIVE, 2)
+    verify_release(BEFORE, final)
 
 
 @pytest.mark.parametrize(
@@ -49,13 +50,13 @@ def test_reject_incomplete_or_ambiguous_snapshot(change):
 def test_reject_unrelated_changes_or_reused_ip(change):
     active = Snapshot.model_validate(ACTIVE.model_dump() | change)
     with pytest.raises(ValueError):
-        verify(BEFORE, active, BEFORE, 2)
+        verify_allocation(BEFORE, active, 2)
 
 
 @pytest.mark.parametrize("server", [1, 3, 0, False, "2"])
 def test_require_exact_new_server_id(server):
     with pytest.raises(ValueError):
-        verify(BEFORE, ACTIVE, BEFORE, server)
+        verify_allocation(BEFORE, ACTIVE, server)
 
 
 @pytest.mark.parametrize(
@@ -72,4 +73,4 @@ def test_require_exact_new_server_id(server):
 def test_reject_retained_resources_and_drift(change):
     current = Snapshot.model_validate(BEFORE.model_dump() | change)
     with pytest.raises(ValueError):
-        verify(BEFORE, ACTIVE, current, 2)
+        verify_release(BEFORE, current)
