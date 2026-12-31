@@ -25,7 +25,7 @@ from typing import Any
 from pydantic_agents.core.exceptions import SandboxUnavailableError
 from pydantic_agents.core.sandbox import spawn_untrusted_subprocess
 from pydantic_agents.core.tools.go_common import init_and_tidy
-from pydantic_agents.core.utils import WRITE_NAME_ERRORS, kill_and_reap, safe_write, untrusted_block
+from pydantic_agents.core.utils import WRITE_NAME_ERRORS, communicate_or_kill, safe_write, untrusted_block
 
 logger = logging.getLogger(__name__)
 
@@ -80,9 +80,8 @@ async def _run(name: str, args: list[str], cwd: str) -> CheckResult:
     except FileNotFoundError:
         return CheckResult(name, False, f"'{args[0]}' is not installed")
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=COMMAND_TIMEOUT)
+        stdout, stderr = await communicate_or_kill(proc, COMMAND_TIMEOUT)
     except TimeoutError:
-        await kill_and_reap(proc)
         return CheckResult(name, False, f"'{' '.join(args)}' timed out after {COMMAND_TIMEOUT:.0f}s")
     output = f"{stdout.decode(errors='replace')}\n{stderr.decode(errors='replace')}".strip()
     return CheckResult(name, proc.returncode == 0, output[-_OUTPUT_MAX_CHARS:])

@@ -482,45 +482,45 @@ class VectorDBManager:
     ):
         """Upsert ``documents``. With ``replace_set=(key, value)``, first delete, in the same transaction, every row
         whose id is ``value`` or whose ``metadata[key]`` is ``value``: a document re-saved with fewer chunks then
-        leaves no stale chunks behind."""
+        leaves no stale chunks behind.
+
+        Raises when nothing could be stored (no ``DATABASE_URL``, a missing extra, a database error): a write that
+        was dropped must not read as saved. Callers that treat the store as best-effort catch it themselves."""
         _validate_collection_name(collection_name)
         if replace_set is not None and not _METADATA_KEY.fullmatch(replace_set[0]):
             raise ValueError(f"Invalid metadata key: {replace_set[0]!r}")
-        try:
-            _require_vector_deps()
-            await _ensure_table(collection_name)
-            pool = await _get_pool()
-            embeddings = await _embed_texts(list(documents)) if documents else []
-            rows = [
-                (doc_id, _serialize_meta(meta), _vector_literal(embedding), doc_text)
-                for doc_text, meta, doc_id, embedding in zip(documents, metadatas, ids, embeddings, strict=True)
-            ]
-            # One transaction and one round trip: a failure part-way no longer leaves half a document set behind.
-            async with pool.acquire() as conn, conn.transaction():
-                if replace_set is not None:
-                    key, value = replace_set
-                    # Two concurrent replacements of the same set would both delete before either inserts, and both
-                    # versions would survive; a transaction-scoped advisory lock per (collection, set) serialises them.
-                    await conn.execute(
-                        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"{collection_name}:{key}:{value}"
-                    )
-                    await conn.execute(
-                        f"DELETE FROM v_{collection_name} WHERE id = $1 OR metadata->>'{key}' = $1",
-                        value,
-                    )
-                await conn.executemany(
-                    f"""
-                    INSERT INTO v_{collection_name} (id, metadata, embedding, content)
-                    VALUES ($1, $2::jsonb, $3::vector, $4)
-                    ON CONFLICT (id) DO UPDATE SET
-                        metadata = EXCLUDED.metadata,
-                        embedding = EXCLUDED.embedding,
-                        content   = EXCLUDED.content
-                    """,
-                    rows,
+        _require_vector_deps()
+        await _ensure_table(collection_name)
+        pool = await _get_pool()
+        embeddings = await _embed_texts(list(documents)) if documents else []
+        rows = [
+            (doc_id, _serialize_meta(meta), _vector_literal(embedding), doc_text)
+            for doc_text, meta, doc_id, embedding in zip(documents, metadatas, ids, embeddings, strict=True)
+        ]
+        # One transaction and one round trip: a failure part-way no longer leaves half a document set behind.
+        async with pool.acquire() as conn, conn.transaction():
+            if replace_set is not None:
+                key, value = replace_set
+                # Two concurrent replacements of the same set would both delete before either inserts, and both
+                # versions would survive; a transaction-scoped advisory lock per (collection, set) serialises them.
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"{collection_name}:{key}:{value}"
                 )
-        except OrgitrationDependencyError as exc:
-            logger.warning("Vector DB add_documents called but vector dependencies are not installed: %s", exc)
+                await conn.execute(
+                    f"DELETE FROM v_{collection_name} WHERE id = $1 OR metadata->>'{key}' = $1",
+                    value,
+                )
+            await conn.executemany(
+                f"""
+                INSERT INTO v_{collection_name} (id, metadata, embedding, content)
+                VALUES ($1, $2::jsonb, $3::vector, $4)
+                ON CONFLICT (id) DO UPDATE SET
+                    metadata = EXCLUDED.metadata,
+                    embedding = EXCLUDED.embedding,
+                    content   = EXCLUDED.content
+                """,
+                rows,
+            )
 
     def add_documents(
         self,

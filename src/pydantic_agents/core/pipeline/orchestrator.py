@@ -175,6 +175,23 @@ class OrgitrationPipeline:
         self._sync_state_to_usage()
         return True
 
+    async def _ask_timed_out_gate_again(self) -> None:
+        """A resumed run whose CTO gate timed out asks the gate again, with the advisory results it already has.
+
+        The advisory checkpoint holds the timed-out state, so loading it alone blocked the run again without asking
+        anyone. Only a timeout is asked again: an approval proceeds and a human rejection stays a rejection (the CTO
+        and UX agents are not rerun, so a fresh agent verdict cannot override a person's answer).
+        """
+        from pydantic_agents.core import cto_gate
+
+        if self.state.cto_approved or self.state.advisory_results.get(cto_gate.GATE_OUTCOME_KEY) != (
+            cto_gate.OUTCOME_TIMED_OUT
+        ):
+            return
+        logger.info("Resumed run %s: its CTO gate had timed out, asking again.", self.state.run_id)
+        self.state.cto_approved = await cto_gate.apply(self.state, project=self.config.project)
+        self.checkpoint_mgr.save(STAGES.ADVISORY, self.state)
+
     async def _merge_artifacts(self) -> None:
         """Apply the approved artifacts into the real project tree."""
         from pydantic_agents.core.stages.merge_stage import MergeStage
@@ -187,6 +204,8 @@ class OrgitrationPipeline:
     async def _run_registered_stage(self, stage_name: str) -> None:
         """Resume the stage from its checkpoint or run it, then checkpoint the result."""
         if self._resume_from_checkpoint(stage_name):
+            if stage_name == STAGES.ADVISORY:
+                await self._ask_timed_out_gate_again()
             return
 
         logger.info(f"Executing stage: {stage_name}")
