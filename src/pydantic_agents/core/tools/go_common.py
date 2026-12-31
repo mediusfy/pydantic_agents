@@ -11,7 +11,7 @@ GO_MOD_TIDY_TIMEOUT = 30.0
 
 
 async def run_cmd(*args: str, cwd: str, timeout_seconds: float = 30.0, allow_network: bool = False) -> None:
-    """Run a command to completion with a timeout, discarding its output; kill and reap it if it times out."""
+    """Run a command to completion with a timeout, discarding its output; kill and reap it on timeout or cancellation."""
     proc = await spawn_untrusted_subprocess(
         *args,
         cwd=cwd,
@@ -21,7 +21,7 @@ async def run_cmd(*args: str, cwd: str, timeout_seconds: float = 30.0, allow_net
     )
     try:
         await asyncio.wait_for(proc.communicate(), timeout=timeout_seconds)
-    except TimeoutError:
+    except (TimeoutError, asyncio.CancelledError):
         await kill_and_reap(proc)
         raise
 

@@ -86,3 +86,69 @@ async def test_qa_can_only_report_observed_fixture_results(fixture_id, reported,
 async def test_pilot_rejects_expansion(capability, context, owner):
     response = await delegate_to_orchestration_agent(capability, context, PILOT_TASK, owner)
     assert response.startswith("ERROR:") and "private" not in response
+
+
+@pytest.mark.parametrize("requested_calls,expected", [(["sum_regression"], []), (["sum_ok", "sum_ok"], ["sum_ok"])])
+async def test_wrong_or_duplicate_fixture_never_runs_extra_work(monkeypatch, requested_calls, expected):
+    from pydantic_agents.agents import verification_tasks
+
+    register_all_agents()
+    actual = []
+    original = verification_tasks.run_fixture
+
+    async def record(fixture_id):
+        actual.append(fixture_id)
+        return await original(fixture_id)
+
+    monkeypatch.setattr(verification_tasks, "run_fixture", record)
+    calls = iter(requested_calls)
+
+    def answer(messages, info):
+        fixture_id = next(calls, None)
+        if fixture_id:
+            return ModelResponse(parts=[ToolCallPart("run_verification_fixture", {"fixture_id": fixture_id})])
+        report = {"criterion_results": [{"criterion_id": "sum_ok", "passed": True}]}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, report)])
+
+    with registry.get("qa_executor").override(model=FunctionModel(answer)):
+        reply = await delegate_to_orchestration_agent("test_execution", '{"fixture_id":"sum_ok"}', PILOT_TASK)
+    assert reply == "ERROR: unverified pilot result"
+    assert actual == expected
+
+
+@pytest.mark.parametrize("stage", ["module", "suite"])
+async def test_outer_cancellation_reaps_active_child(stage, tmp_path, monkeypatch):
+    import asyncio
+    import sys
+
+    from pydantic_agents.core.tools import go_common, test_tools
+
+    started = asyncio.Event()
+    children = []
+
+    async def launch(*args, cwd, **kwargs):
+        child = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", "import time; time.sleep(30)", cwd=cwd, start_new_session=True
+        )
+        children.append(child)
+        started.set()
+        return child
+
+    if stage == "module":
+        monkeypatch.setattr(go_common, "spawn_untrusted_subprocess", launch)
+        operation = go_common.init_and_tidy(str(tmp_path))
+    else:
+        monkeypatch.setattr(test_tools, "spawn_untrusted_subprocess", launch)
+        operation = test_tools.run_test_suite({}, {"example.test.js": ""})
+    task = asyncio.create_task(operation)
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert children[0].returncode is not None
+    finally:
+        for child in children:
+            if child.returncode is None:
+                child.kill()
+                await child.wait()
