@@ -78,4 +78,7 @@ async def test_no_files_or_operational_decisions(extra):
 @pytest.mark.parametrize("extra", [{"project": "private"}, {"server": "id"}, {"event": "delete"}, {"log": "private"}])
 async def test_only_closed_incident_states(extra):
     assert await diagnose(INCIDENT | extra) == "ERROR: unverified pilot result"
+
+
+async def test_diagnosis_rejects_unapproved_owner():
     assert await diagnose(owner="devops") == "ERROR: unsupported pilot request"
