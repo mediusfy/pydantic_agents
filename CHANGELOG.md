@@ -442,6 +442,7 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- Give the synthetic QA reproducer time for a cold Go test while retaining the 30-second advisory deadline.
 - `validate_frontend_code` rejected every component: ESLint 9 has no default config and cannot parse `.vue` files
   alone, and `vue-tsc` on a bare file had no DOM/ES libs and no `vue` types. It now writes a flat ESLint config
   (`eslint-plugin-vue` essential + `typescript-eslint`) and a strict `tsconfig.json` next to the component and links
