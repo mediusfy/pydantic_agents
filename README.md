@@ -95,6 +95,37 @@ clean checkout, approved tasks and policy version. Start only when
 the provider before recording release. A new request can start again after
 confirmed release. The service never receives the key or opens this file.
 
+### Staging a dedicated OpenClaw verifier
+
+On a trusted Mac with the fixed Devbox pilot already installed, review the paired
+node ID and render the two policy fragments offline.
+
+```bash
+python3 scripts/devbox_verifier.py --node-id "$MAC_NODE_ID" --mac-user "$(id -un)"
+```
+
+The renderer prints a proposed gateway agent, Mac approval entry and workspace
+instructions. It never writes configuration, creates a worker or changes global
+routing. The only approved invocation runs the bundled synthetic fixtures.
+An ordinary project check still needs separate authorization.
+
+Before activation, verify the full paired node ID, owner-only permissions and
+contents of the pilot and its dependencies. Check the subscription route and
+confirm the gateway is at least as current as the node. Review inherited host
+and wildcard grants. Stop on any broader access or existing verifier entry.
+Validate the gateway entry with `openclaw config set --dry-run` and test the
+Mac approval in an isolated profile. Never replace a live approvals document
+with the fragment.
+
+Use the reviewed configuration process to add only the named agent entry,
+workspace instructions and Mac rule. Limit delegation to the authorized coder
+by adding `devbox-verifier` to its allowed subagents after reviewing its
+existing permissions. Keep other callers, channel bindings, hooks and the
+global node unchanged. For a bundled fixture request the coder delegates once
+without requiring a slash command. On a denial, timeout or unknown result,
+stop and reconcile the attempt. Confirm the trace against the checkout and
+verify an unapproved command is denied before enabling normal use.
+
 ### Testing the session boundary
 
 Use [plan_checks](src/pydantic_agents/verification_pilot.py) on the Mac with
