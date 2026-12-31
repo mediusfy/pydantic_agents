@@ -72,9 +72,17 @@ def test_cli_is_read_only_and_limited_to_one_agent(tmp_path):
     assert not re.fullmatch(rule["argPattern"], "--apply --all")
 
 
-def test_cli_rejects_an_extra_command(tmp_path):
+@pytest.mark.parametrize(
+    "arguments,reason",
+    [
+        (["--node-id", NODE, "--mac-user", "dev", "--command", "go"], "unrecognized arguments"),
+        (["--node-id", NODE, "--mac-user", "root"], "unprivileged Mac"),
+        (["--node-id", NODE[:-1], "--mac-user", "dev"], "full paired Mac"),
+    ],
+)
+def test_cli_rejects_invalid_arguments(tmp_path, arguments, reason):
     result = subprocess.run(
-        [sys.executable, "-I", str(SCRIPT), "--node-id", NODE, "--mac-user", "dev", "--command", "go"],
+        [sys.executable, "-I", str(SCRIPT), *arguments],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -82,5 +90,7 @@ def test_cli_rejects_an_extra_command(tmp_path):
         timeout=10,
     )
     assert result.returncode == 2
+    assert reason in result.stderr
+    assert "Traceback" not in result.stderr
     assert not result.stdout
     assert not list(tmp_path.iterdir())

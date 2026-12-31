@@ -14,7 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Added
-- Render a dedicated OpenClaw verifier and a matching Mac approval for the fixed Devbox pilot offline.
+- Render a dedicated OpenClaw verifier and a matching Mac approval for the fixed Devbox pilot offline (#135).
 - Classify synthetic worker failures through a tool-free SRE request with no access to the release path (#134).
 - Execution manager for planning approved Go verification checks and assessing bounded evidence (#131).
 - Bind the Devbox pilot to a single gateway reply and keep the mandatory local check on outages (#132).
