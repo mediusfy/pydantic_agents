@@ -33,8 +33,9 @@ from pydantic_agents.core.feature_flags import (
 )
 from pydantic_agents.core.limits import run_id_var
 from pydantic_agents.core.memory_bridge import get_bridge_status, sync_claude_to_pgvector, sync_memory_to_claude
+from pydantic_agents.core.models.execution import ExecutionAdvice, VerificationRun
 from pydantic_agents.core.observability import configure_observability
-from pydantic_agents.core.registry import STRUCTURED_ONLY, registry
+from pydantic_agents.core.registry import STRUCTURED_CONTRACTS, STRUCTURED_ONLY, registry
 from pydantic_agents.core.settings import settings
 from pydantic_agents.core.utils import serialize_output
 from pydantic_agents.core.vector_db import vector_db
@@ -334,18 +335,13 @@ def _list_capabilities() -> str:
     return "\n".join(lines)
 
 
-async def _manage_verification(context: str, task: str, owner: str | None) -> str:
+async def _manage_verification(run: VerificationRun) -> str:
     """Accept only approved IDs and bounded result states, without context retrieval."""
-    from pydantic_agents.core.models.execution import MANAGER_TASK, ExecutionAdvice, VerificationRun
     from pydantic_agents.core.registry import instrumented_query
 
-    if task != MANAGER_TASK or owner not in (None, "execution_manager"):
-        return "ERROR: invalid verification request"
     run_id = f"verification_{uuid.uuid4().hex}"
     token = run_id_var.set(run_id)
     try:
-        # Validate before tracing and computing the verdict. The registry also protects non-MCP callers.
-        run = VerificationRun.parse_payload(context)
         raw = await instrumented_query(
             capability="execution_manager",
             owner="execution_manager",
@@ -397,23 +393,28 @@ async def delegate_to_orchestration_agent(
             f"ERROR: context and task are {len(context) + len(task):,} characters together, over the "
             f"{settings.agent_request_max_chars:,} limit (agent_request_max_chars). Pass only the relevant excerpt."
         )
-    if capability == "execution_manager":
-        return await _manage_verification(context, task, owner)
     if task == PILOT_TASK:
         return await run_pilot_task(capability, owner, context)
-    if capability == "test_recommendation":
-        from pydantic_agents.core.models.verification import RECOMMENDATION_TASK, GoObservations
-
-        if task != RECOMMENDATION_TASK:
-            return "ERROR: expected the fixed recommendation question"
+    if contract := STRUCTURED_CONTRACTS.get(capability):
+        schema, fixed_task = contract
+        if owner not in (None, capability):
+            return "ERROR: invalid verification owner"
+        if task != fixed_task:
+            if capability == "test_recommendation":
+                return "ERROR: expected the fixed recommendation question"
+            return "ERROR: invalid verification task"
         try:
-            # Reject bad input before tracing. The registry checks again because other callers bypass MCP.
-            context = GoObservations.parse_payload(context).model_dump_json()
+            # Validate before tracing and computing the verdict. The registry also protects non-MCP callers.
+            request = schema.parse_payload(context)
         except ValueError:
-            return "ERROR: invalid Go observations"
+            return "ERROR: invalid verification request"
+        if isinstance(request, VerificationRun):
+            return await _manage_verification(request)
+        context = request.model_dump_json()
+        owner = capability
     run_token = run_id_var.set(run_id_var.get() or f"delegate_{uuid.uuid4().hex[:12]}")
 
-    full_prompt = context if capability == "test_recommendation" else (
+    full_prompt = context if capability in STRUCTURED_ONLY else (
         f"Context from IDE:\n<ide_context>\n{context}\n</ide_context>\n\nTask:\n<user_task>\n{task}\n</user_task>"
     )
 

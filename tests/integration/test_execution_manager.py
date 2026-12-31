@@ -153,3 +153,12 @@ async def test_two_manager_plans_share_one_real_local_run(tmp_path):
         assert not receipt.start and receipt.state == "released" and receipt.result == 0
     assessment = await manage({"stage": "assess", "approved": requested, "results": results})
     assert json.loads(assessment)["verdict"] == "passed"
+
+
+@pytest.mark.parametrize("role", ["test_recommendation", "execution_manager"])
+async def test_structured_contracts_refuse_owner_substitution(role):
+    from pydantic_agents.core.registry import STRUCTURED_CONTRACTS
+
+    _, question = STRUCTURED_CONTRACTS[role]
+    result = await delegate_to_orchestration_agent(role, "{}", question, owner="devops")
+    assert result == "ERROR: invalid verification owner"
