@@ -42,6 +42,18 @@ async def test_verdict_comes_from_evidence(stage, results, verdict):
 
 
 @pytest.mark.parametrize("order", [["go_test"], ["go_race", "go_test"], ["go_test", "go_test"]])
+async def test_direct_manager_rejects_changed_checks(order):
+    register_all_agents()
+    context = json.dumps({"stage": "plan", "approved": ["go_test", "go_race"], "results": {}})
+    output = {"order": order, "explanation": "Assistant claims success."}
+    with (
+        registry.get("execution_manager").override(model=TestModel(call_tools=[], custom_output_args=output)),
+        pytest.raises(ValueError, match="Manager changed|Baseline must precede"),
+    ):
+        await registry.run("execution_manager", context)
+
+
+@pytest.mark.parametrize("order", [["go_test"], ["go_race", "go_test"], ["go_test", "go_test"]])
 async def test_manager_cannot_change_approved_work(order):
     assert (await manage({"stage": "plan", "approved": ["go_test", "go_race"], "results": {}}, order)).startswith(
         "ERROR:"
