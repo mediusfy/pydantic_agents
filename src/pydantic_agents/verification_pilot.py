@@ -96,11 +96,11 @@ async def plan_checks(
     timeout: float = 30,
 ) -> Plan:
     """Mac only. Each invocation accepts one response from its authenticated session."""
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
+        raise ValueError("Timeout must be positive and at most 30 seconds")
     request_id = uuid.uuid4().hex
     if exchange is None:
         return Plan(request_id, scope, "local_only")
-    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
-        raise ValueError("Timeout must be positive and at most 30 seconds")
     try:
         request = Request(request_id=request_id, observations=GoObservations.parse_payload(observations))
     except (ValueError, TypeError):

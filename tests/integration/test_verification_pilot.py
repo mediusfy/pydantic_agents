@@ -170,3 +170,5 @@ async def test_invalid_local_input_never_reaches_gateway():
     for timeout in (True, 0, 31, float("nan")):
         with pytest.raises(ValueError, match="Timeout"):
             await plan_checks(SCOPE, observations(), unused, timeout=timeout)
+        with pytest.raises(ValueError, match="Timeout"):
+            await plan_checks(SCOPE, observations(), None, timeout=timeout)
