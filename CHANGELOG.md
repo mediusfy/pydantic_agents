@@ -456,6 +456,15 @@ fresh **Unreleased** section above it.
   session; CrewAI and AutoGen runs use the run's own id instead of a fresh `run-xxxx`.
 
 ### Fixed
+- A resumed legacy pipeline run whose CTO gate had timed out asks the gate again, reusing the checkpointed advisory
+  results; it used to reload the blocked checkpoint and stop at once, although the failure said "resume_pipeline_run
+  asks again". A human rejection stays a rejection on resume.
+- A vector write that stores nothing (no `DATABASE_URL`, a missing extra) raises instead of logging a warning:
+  `save_adr` returned "Saved ADR ... successfully" and `approve_cto_gate` approved a run citing an ADR that was never
+  stored. `save_adr` now answers `ERROR: ADR <id> was not saved (...)`, which keeps the gate unapproved.
+- Untrusted `go build`, `go vet`, `go test`, ESLint/vue-tsc and `rg` processes are killed and reaped when the tool
+  call is cancelled (agent timeout or client disconnect), not only on their own timeout
+  (`utils.communicate_or_kill`).
 - Give the synthetic QA reproducer time for a cold Go test while retaining the 30-second advisory deadline.
 - `validate_frontend_code` rejected every component: ESLint 9 has no default config and cannot parse `.vue` files
   alone, and `vue-tsc` on a bare file had no DOM/ES libs and no `vue` types. It now writes a flat ESLint config

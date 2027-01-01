@@ -307,14 +307,18 @@ def save_adr(decision_id: str, content: str, project: str = "") -> str:
         base: dict[str, Any] = {"id": decision_id, "adr_id": decision_id, "adr_key": set_key, "status": "accepted"}
         if project:
             base["project"] = project
-        vector_db.replace_document_set(
-            "adrs",
-            "adr_key",
-            set_key,
-            chunks,
-            [{**base, "chunk": i} for i in range(len(chunks))],
-            [set_key if len(chunks) == 1 else f"{set_key}#{i}" for i in range(len(chunks))],
-        )
+        try:
+            vector_db.replace_document_set(
+                "adrs",
+                "adr_key",
+                set_key,
+                chunks,
+                [{**base, "chunk": i} for i in range(len(chunks))],
+                [set_key if len(chunks) == 1 else f"{set_key}#{i}" for i in range(len(chunks))],
+            )
+        except Exception as e:  # no database, missing extra or a database error: nothing was saved
+            logger.warning("save_adr could not store %r: %s: %s", decision_id, type(e).__name__, e)
+            return f"ERROR: ADR {decision_id} was not saved ({type(e).__name__}: {e})."
         return f"Saved ADR {decision_id} successfully ({len(chunks)} chunk{'s' if len(chunks) != 1 else ''})."
 
 

@@ -120,6 +120,21 @@ async def kill_and_reap(proc: Any) -> None:
         await asyncio.wait_for(proc.wait(), timeout=5)
 
 
+async def communicate_or_kill(proc: Any, timeout: float) -> tuple[bytes, bytes]:
+    """``proc.communicate()`` bounded by ``timeout``; on a timeout or a cancellation the process group is killed and
+    reaped (``kill_and_reap``) before the error propagates.
+
+    Catching only ``TimeoutError`` left the untrusted command running when the awaiting task was cancelled: an agent
+    timeout (``asyncio.wait_for`` around the run) or an MCP client disconnect cancels the tool call, and ``go test``
+    kept executing generated code while its temporary directory was deleted.
+    """
+    try:
+        return await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except (TimeoutError, asyncio.CancelledError):
+        await kill_and_reap(proc)
+        raise
+
+
 def sanitized_subprocess_env() -> dict[str, str]:
     """A minimal environment for untrusted build/test subprocesses (see ``_SAFE_SUBPROCESS_ENV_KEYS``)."""
     from pydantic_agents.core.settings import settings

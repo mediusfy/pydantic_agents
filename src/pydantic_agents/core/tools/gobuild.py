@@ -1,13 +1,12 @@
 """Go build and vet tools for shift-left validation during code generation."""
 
-import asyncio
 import tempfile
 
 from pydantic_agents.core.exceptions import SandboxUnavailableError
 from pydantic_agents.core.sandbox import spawn_untrusted_subprocess
 from pydantic_agents.core.tools.go_common import init_and_tidy
 from pydantic_agents.core.tools.registry import register_tool
-from pydantic_agents.core.utils import WRITE_NAME_ERRORS, kill_and_reap, safe_write
+from pydantic_agents.core.utils import WRITE_NAME_ERRORS, communicate_or_kill, safe_write
 
 GO_BUILD_TIMEOUT = 60.0
 GO_VET_TIMEOUT = 60.0
@@ -36,9 +35,8 @@ async def _run_go_cmd(
     except FileNotFoundError:
         return f"{label} FAILED: the 'go' toolchain is not installed."
     try:
-        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        _, stderr = await communicate_or_kill(proc, timeout)
     except TimeoutError:
-        await kill_and_reap(proc)
         return f"{label} FAILED: {timeout_msg}"
 
     if proc.returncode == 0:
