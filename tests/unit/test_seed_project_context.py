@@ -229,4 +229,8 @@ def test_seed_does_not_duplicate_top_level_rules_or_workflows(tmp_path):
         out = mcp_server.seed_project_files(str(root))
 
     assert "Indexed 2 files" in out
-    assert add.call_count == 2
+    ids = [c.args[3][0] for c in add.call_args_list]
+    assert ids == [
+        "delta:file:.agents::rules::style.md#0",
+        "delta:file:.agents::workflows::deploy.md#0",
+    ]

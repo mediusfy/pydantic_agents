@@ -54,7 +54,7 @@ class WorkspaceContext:
             with open(path) as f:
                 data = json.load(f)
             deps = [*data.get("dependencies", {}), *data.get("devDependencies", {})]
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError) as e:
+        except (OSError, ValueError, AttributeError, TypeError, RecursionError) as e:
             logger.debug("Could not read JS dependencies from %s: %s", path, e)
             return None
         return f"JS/TS Dependencies: {', '.join(deps)}" if deps else None
