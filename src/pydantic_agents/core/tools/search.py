@@ -10,7 +10,7 @@ from pydantic_ai import RunContext
 from pydantic_agents.core.exceptions import PathTraversalError
 from pydantic_agents.core.tools.fs_tools import cap_listing
 from pydantic_agents.core.tools.registry import register_tool
-from pydantic_agents.core.utils import resolve_sandboxed, sandbox_root
+from pydantic_agents.core.utils import kill_and_reap, resolve_sandboxed, sandbox_root
 
 
 async def search_codebase(ctx: RunContext[Any], pattern: str, path: str = ".", include: str = "*.go") -> list[str]:
@@ -43,8 +43,11 @@ async def search_codebase(ctx: RunContext[Any], pattern: str, path: str = ".", i
         )
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60.0)
+        except asyncio.CancelledError:
+            await kill_and_reap(proc)
+            raise
         except TimeoutError:
-            proc.kill()
+            await kill_and_reap(proc)
             return ["Error: Search timed out after 60 seconds. Path might be too large."]
         if proc.returncode == 0:
             return cap_listing(stdout.decode().strip().splitlines())
@@ -65,9 +68,13 @@ def search_pattern_in_content(ctx: RunContext[Any], pattern: str, content: str) 
         pattern: The regex pattern to search for.
         content: The actual multiline text content to search inside.
     """
+    try:
+        compiled = re.compile(pattern)
+    except re.error as e:
+        return [{"error": f"Invalid regex pattern: {e}"}]
     results = []
     for i, line in enumerate(content.splitlines(), 1):
-        if re.search(pattern, line):
+        if compiled.search(line):
             results.append({"line": i, "content": line.strip()})
     return results
 

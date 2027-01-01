@@ -131,6 +131,32 @@ def test_tools_are_wrapped_only_once():
     assert wrapped is not original
 
 
+async def test_multiple_bridge_agents_do_not_stack_tool_wrappers():
+    calls = []
+
+    async def original(ctx):
+        calls.append("orig")
+        return "ok"
+
+    async def hook_a(payload):
+        calls.append("hook_a")
+        return HookResult(allow=True)
+
+    async def hook_b(payload):
+        calls.append("hook_b")
+        return HookResult(allow=True)
+
+    tool = SimpleNamespace(name="t", func=original)
+    fake = FakeAgent([tool])
+    agent_a = make(fake)
+    agent_a.hooks.on_pre_tool_call(hook_a)
+    agent_b = make(fake)
+    agent_b.hooks.on_pre_tool_call(hook_b)
+
+    assert await tool.func("ctx") == "ok"
+    assert calls == ["hook_b", "orig"]
+
+
 def test_an_agent_without_function_tools_is_left_alone():
     agent = make(SimpleNamespace())
 

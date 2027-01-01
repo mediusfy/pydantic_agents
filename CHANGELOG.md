@@ -13,6 +13,17 @@ fresh **Unreleased** section above it.
 
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
+### Fixed
+- Prevent `BridgeAgent` from stacking tool wrappers across instances.
+- Reap timed-out `rg` subprocesses in `search_codebase` and handle invalid regex patterns in `search_pattern_in_content`.
+- Deduplicate `.agents/rules` and `.agents/workflows` glob patterns in `_seed_patterns` / `_seed_files`.
+
+### Changed
+- Consolidate `go build` / `go vet` subprocess execution in `core/tools/gobuild.py` and shared stage-span boilerplate in `core/pipeline/langgraph/nodes.py`.
+
+### Removed
+- Remove unused `HumanInTheLoopGate` (`core/gates.py`) and its unit test.
+
 ### Added
 - Expose Devbox recommendations and execution advice through a separate MCP tool for clients without general delegation (#139).
 - Compare pre-allocation, active and current Hetzner inventory for the supervised Devbox expiry drill (#137).

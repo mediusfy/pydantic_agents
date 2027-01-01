@@ -54,7 +54,8 @@ class WorkspaceContext:
             with open(path) as f:
                 data = json.load(f)
             deps = [*data.get("dependencies", {}), *data.get("devDependencies", {})]
-        except Exception:
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError) as e:
+            logger.debug("Could not read JS dependencies from %s: %s", path, e)
             return None
         return f"JS/TS Dependencies: {', '.join(deps)}" if deps else None
 
@@ -65,7 +66,8 @@ class WorkspaceContext:
         try:
             with open(path) as f:
                 deps = [line.strip().split()[0] for line in f if "require" in line or line.startswith("\t")]
-        except Exception:
+        except (OSError, UnicodeDecodeError, IndexError) as e:
+            logger.debug("Could not read Go dependencies from %s: %s", path, e)
             return None
         return f"Go Dependencies: {', '.join(deps[:10])}..." if deps else None
 
