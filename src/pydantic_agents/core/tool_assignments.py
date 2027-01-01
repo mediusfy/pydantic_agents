@@ -3,6 +3,7 @@ AGENT_TOOL_CATEGORIES = {
     "backend": ["web", "search", "security", "validation", "go_build", "deps", "memory", "a2a", "fs_read"],
     "frontend": ["web", "search", "deps", "frontend_validation", "memory", "a2a", "fs_read"],
     "execution_manager": [],
+    "production_impact": [],
     "test_recommendation": [],
     "test_eng": ["search", "validation", "go_build", "test_run", "memory", "a2a", "fs_read"],
     "qa_executor": ["validation", "go_build", "test_run", "memory", "a2a", "fs_read"],

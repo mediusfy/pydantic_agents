@@ -51,6 +51,7 @@ def _register_sdlc_agents() -> None:
     from pydantic_agents.agents.execution_manager import execution_manager_agent
     from pydantic_agents.agents.frontend import frontend_agent
     from pydantic_agents.agents.planner_agent import planner_agent
+    from pydantic_agents.agents.production_impact import production_impact_agent
     from pydantic_agents.agents.qa_executor import qa_executor_agent
     from pydantic_agents.agents.quality_gate import quality_gate_agent
     from pydantic_agents.agents.review import ReviewCriteria, review_agent
@@ -82,6 +83,7 @@ def _register_sdlc_agents() -> None:
         "service_engineer", service_engineer_agent, ["service_engineer", "existing_code", "implementation.modification"]
     )
     registry.register("planner", planner_agent, ["plan", "planning"])
+    registry.register("production_impact", production_impact_agent, ["production_impact"])
 
 
 

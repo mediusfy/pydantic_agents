@@ -38,6 +38,7 @@ REQUEST_OVERHEAD_BUDGET: dict[str, int] = {
     "sre": 10_500,
     "test_eng": 10_800,
     "execution_manager": 550,
+    "production_impact": 3_500,
     "test_recommendation": 650,
     "ux": 8_700,
 }

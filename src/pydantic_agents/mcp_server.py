@@ -139,14 +139,17 @@ async def run_agent_by_name(agent_name: str, request: str, project: str = "") ->
     run_token = run_id_var.set(run_id_var.get() or f"call_{uuid.uuid4().hex[:12]}")
     try:
         # ── Context Enrichment ────────────────────────────────────────────────
-        # Pull relevant snippets from the vector-indexed knowledge base
+        # Pull relevant snippets from the vector-indexed knowledge base unless
+        # the agent must assess only caller-supplied records.
         enriched_request = request
-        with logfire.span("mcp.retrieve_context", agent_name=agent_name, _level="info"):
-            context = await retrieve_context(agent_name, request, top_k=3, project=project or None)
-            if context:
-                # Retrieved by similarity, so it may concern another project or only share words with the task:
-                # the heading says so, rather than presenting it as context the request comes with.
-                enriched_request = f"{CONTEXT_HEADING}\n{context}\n\n---\n\n{request}"
+        context = ""
+        if agent_name != "production_impact":
+            with logfire.span("mcp.retrieve_context", agent_name=agent_name, _level="info"):
+                context = await retrieve_context(agent_name, request, top_k=3, project=project or None)
+                if context:
+                    # Retrieved by similarity, so it may concern another project or only share words with the task:
+                    # the heading says so, rather than presenting it as context the request comes with.
+                    enriched_request = f"{CONTEXT_HEADING}\n{context}\n\n---\n\n{request}"
         # ──────────────────────────────────────────────────────────────────────
 
         # A/B: a run keeps the variants it was first served, so delegated calls inside it stay in the same arm.
