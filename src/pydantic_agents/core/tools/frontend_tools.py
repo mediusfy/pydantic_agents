@@ -1,6 +1,5 @@
 """Frontend build and validation tools."""
 
-import asyncio
 import json
 import os
 import tempfile
@@ -9,7 +8,7 @@ from pathlib import Path
 from pydantic_agents.core.exceptions import SandboxUnavailableError
 from pydantic_agents.core.sandbox import spawn_untrusted_subprocess
 from pydantic_agents.core.tools.registry import register_tool
-from pydantic_agents.core.utils import WRITE_NAME_ERRORS, kill_and_reap, safe_write
+from pydantic_agents.core.utils import WRITE_NAME_ERRORS, communicate_or_kill, safe_write
 
 FRONTEND_VALIDATE_TIMEOUT = 60.0
 _MAX_OUTPUT_CHARS = 16_000
@@ -72,9 +71,8 @@ async def _run_check(temp_dir: str, label: str, *cmd: str) -> tuple[int | None, 
     except FileNotFoundError:
         return None, f"VALIDATION UNAVAILABLE: the frontend {label} ('npx' / '{cmd[2]}') is not installed."
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=FRONTEND_VALIDATE_TIMEOUT)
+        stdout, stderr = await communicate_or_kill(proc, FRONTEND_VALIDATE_TIMEOUT)
     except TimeoutError:
-        await kill_and_reap(proc)
         return None, f"VALIDATION FAILED: {label.capitalize()} timed out."
     output = f"{stdout.decode(errors='replace')}\n{stderr.decode(errors='replace')}".strip()
     return proc.returncode, output[-_MAX_OUTPUT_CHARS:]

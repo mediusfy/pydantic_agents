@@ -10,7 +10,7 @@ from pydantic_ai import RunContext
 from pydantic_agents.core.exceptions import PathTraversalError
 from pydantic_agents.core.tools.fs_tools import cap_listing
 from pydantic_agents.core.tools.registry import register_tool
-from pydantic_agents.core.utils import resolve_sandboxed, sandbox_root
+from pydantic_agents.core.utils import communicate_or_kill, resolve_sandboxed, sandbox_root
 
 
 async def search_codebase(ctx: RunContext[Any], pattern: str, path: str = ".", include: str = "*.go") -> list[str]:
@@ -38,13 +38,13 @@ async def search_codebase(ctx: RunContext[Any], pattern: str, path: str = ".", i
             pattern,
             "--",
             str(full_path),
+            start_new_session=True,  # so communicate_or_kill can kill the whole group
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
         try:
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60.0)
+            stdout, stderr = await communicate_or_kill(proc, 60.0)
         except TimeoutError:
-            proc.kill()
             return ["Error: Search timed out after 60 seconds. Path might be too large."]
         if proc.returncode == 0:
             return cap_listing(stdout.decode().strip().splitlines())
