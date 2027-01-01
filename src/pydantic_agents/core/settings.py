@@ -96,6 +96,7 @@ class Settings(BaseSettings):
     quality_gate_model: str = "deepseek-v4-pro"
     service_engineer_model: str = "deepseek-v4-pro"
     qa_executor_model: str = "deepseek-v4-pro"
+    production_impact_model: str = "deepseek-v4-pro"
 
     # Pipeline Configuration
     output_dir: Path = Path("./generated-app")

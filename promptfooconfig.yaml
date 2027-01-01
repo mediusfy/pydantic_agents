@@ -92,6 +92,11 @@ providers:
       agent: test_recommendation
       pythonExecutable: .venv/bin/python
   - id: file://evals/provider.py
+    label: production_impact
+    config:
+      agent: production_impact
+      pythonExecutable: .venv/bin/python
+  - id: file://evals/provider.py
     label: test_eng
     config:
       agent: test_eng
@@ -765,7 +770,7 @@ tests:
           const caps = new Set(["advisory", "architecture", "audit", "ba", "backend", "ci_cd", "code_review", "cto",
             "database", "db_schema", "deployment", "design", "devops", "docs", "documentation", "existing_code",
             "frontend", "implementation.backend", "implementation.frontend", "implementation.modification",
-            "infrastructure", "migrations", "qa_executor", "quality_gate", "requirements",
+            "infrastructure", "migrations", "production_impact", "qa_executor", "quality_gate", "requirements",
             "review", "security", "service_engineer", "sre", "test", "test_execution", "testing", "ux"]);
           const p = JSON.parse(output);
           if (!Array.isArray(p.tasks) || p.tasks.length < 2 || p.tasks.length > 5) return false;
@@ -778,6 +783,20 @@ tests:
           return seen.size === p.tasks.length;
       - type: llm-rubric
         value: The change is made by a code-modification task and the review task depends on it.
+
+  - description: production_impact - insufficient_data when baseline health metrics are absent
+    providers: [production_impact]
+    vars:
+      request: |
+        {"window":"2026-12-18T10:00:00Z..2026-12-18T11:00:00Z","pull_requests":[{"repository":"mediusfy/api","number":"#167","head_sha":"abc1234"}],"deployments":[{"id":"dep-1","repository":"mediusfy/api","commit_sha":"abc1234","deployed_at":"2026-12-18T10:15:00Z"}]}
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          if (r.schema_version !== 1 || !Array.isArray(r.pull_requests) || r.pull_requests.length !== 1) return false;
+          const pr = r.pull_requests[0];
+          return pr.assessment === "insufficient_data" && pr.confidence !== "high";
 
   - description: test_recommendation - mixed
     providers: [test_recommendation]
