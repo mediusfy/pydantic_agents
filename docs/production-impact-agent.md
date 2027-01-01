@@ -4,6 +4,10 @@
 returns a `ProductionImpactReport` with per-PR assessment, evidence identifiers, confidence, missing signals, and
 advisory alert-noise recommendations.
 
+> **Enabling the MCP tool:** `production_impact` is not in the default `enabled_mcp_agents` list in
+> `src/pydantic_agents/core/settings.py`. To expose `run_production_impact`, include `production_impact` in
+> `ENABLED_MCP_AGENTS` alongside the other required agents and restart the MCP server.
+
 ## First-slice contract
 
 The agent does not connect to GitHub, CI/CD, an incident manager, or a metrics store by itself. Callers must provide

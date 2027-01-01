@@ -25,7 +25,7 @@ fresh **Unreleased** section above it.
 - Remove unused `HumanInTheLoopGate` (`core/gates.py`) and its unit test (#140).
 
 ### Added
-- Add read-only `production_impact` agent (`run_production_impact`) to assess PR-to-deployment and incident/health correlations from caller-supplied records.
+- Add read-only `production_impact` agent (`run_production_impact`) to assess PR-to-deployment and incident/health correlations from caller-supplied records (#141).
 - Expose Devbox recommendations and execution advice through a separate MCP tool for clients without general delegation (#139).
 - Compare pre-allocation, active and current Hetzner inventory for the supervised Devbox expiry drill (#137).
 - Render a dedicated OpenClaw verifier and a matching Mac approval for the fixed Devbox pilot offline (#135).
