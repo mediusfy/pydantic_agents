@@ -287,7 +287,7 @@ def _apply_quality_gate_outcome(
 def _apply_review_outcome(
     result: ExistingCodeResult, recorder: StageEventRecorderPort, attempt: int, outcome: Any
 ) -> tuple[bool, list[str]]:
-    """Fold the code review's outcome into the result; its feedback is kept as errors even when it approves."""
+    """Fold the code review's outcome into the result; its feedback is added to ``result.errors`` on rejection."""
     return _apply_gate_outcome(result, recorder, attempt, "review", outcome, _review_fields, "Code Review")
 
 

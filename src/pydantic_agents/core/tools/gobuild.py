@@ -19,40 +19,73 @@ def _write_files(temp_dir: str, files: dict[str, str]) -> None:
         safe_write(temp_dir, filename, content)
 
 
+async def _run_go_cmd(
+    temp_dir: str,
+    subcommand: str,
+    label: str,
+    timeout: float,
+    success_msg: str,
+    timeout_msg: str,
+) -> str:
+    """Run ``go <subcommand> ./...`` inside the sandbox and return a formatted result string."""
+    try:
+        proc = await spawn_untrusted_subprocess("go", subcommand, "./...", cwd=temp_dir, allow_network=False)
+    except SandboxUnavailableError as e:
+        return f"{label} FAILED: {e}"
+    except FileNotFoundError:
+        return f"{label} FAILED: the 'go' toolchain is not installed."
+    try:
+        _, stderr = await communicate_or_kill(proc, timeout)
+    except TimeoutError:
+        return f"{label} FAILED: {timeout_msg}"
+
+    if proc.returncode == 0:
+        return success_msg
+    return f"{label} FAILED:\n{stderr.decode(errors='replace')[-_MAX_OUTPUT_CHARS:]}"
+
+
 async def _run_build(temp_dir: str) -> str:
     """Run go build inside the sandbox and return result string."""
-    try:
-        build_proc = await spawn_untrusted_subprocess("go", "build", "./...", cwd=temp_dir, allow_network=False)
-    except SandboxUnavailableError as e:
-        return f"BUILD FAILED: {e}"
-    except FileNotFoundError:
-        return "BUILD FAILED: the 'go' toolchain is not installed."
-    try:
-        _, stderr = await communicate_or_kill(build_proc, GO_BUILD_TIMEOUT)
-    except TimeoutError:
-        return "BUILD FAILED: 'go build' timed out (possible circular dependency or slow proxy)."
-
-    if build_proc.returncode == 0:
-        return "SUCCESS: Code compiled successfully."
-    return f"BUILD FAILED:\n{stderr.decode(errors='replace')[-_MAX_OUTPUT_CHARS:]}"
+    return await _run_go_cmd(
+        temp_dir,
+        "build",
+        "BUILD",
+        GO_BUILD_TIMEOUT,
+        "SUCCESS: Code compiled successfully.",
+        "'go build' timed out (possible circular dependency or slow proxy).",
+    )
 
 
 async def _run_vet(temp_dir: str) -> str:
     """Run go vet inside the sandbox and return result string."""
-    try:
-        vet_proc = await spawn_untrusted_subprocess("go", "vet", "./...", cwd=temp_dir, allow_network=False)
-    except SandboxUnavailableError as e:
-        return f"VET FAILED: {e}"
-    except FileNotFoundError:
-        return "VET FAILED: the 'go' toolchain is not installed."
-    try:
-        _, stderr = await communicate_or_kill(vet_proc, GO_VET_TIMEOUT)
-    except TimeoutError:
-        return "VET FAILED: 'go vet' timed out."
+    return await _run_go_cmd(
+        temp_dir,
+        "vet",
+        "VET",
+        GO_VET_TIMEOUT,
+        "SUCCESS: Code passed go vet.",
+        "'go vet' timed out.",
+    )
 
-    if vet_proc.returncode == 0:
-        return "SUCCESS: Code passed go vet."
-    return f"VET FAILED:\n{stderr.decode(errors='replace')[-_MAX_OUTPUT_CHARS:]}"
+
+async def _run_go_check(
+    files: dict[str, str],
+    subcommand: str,
+    label: str,
+    timeout: float,
+    success_msg: str,
+    timeout_msg: str,
+) -> str:
+    """Write ``files`` to a temporary module, tidy dependencies, and run ``go <subcommand> ./...``."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        try:
+            _write_files(temp_dir, files)
+        except WRITE_NAME_ERRORS as e:
+            return f"{label} FAILED: cannot write the given files: {e}"
+        err = await init_and_tidy(temp_dir)
+        if err:
+            return f"{label} FAILED: {err}"
+        return await _run_go_cmd(temp_dir, subcommand, label, timeout, success_msg, timeout_msg)
 
 
 async def run_go_build(files: dict[str, str]) -> str:
@@ -65,15 +98,14 @@ async def run_go_build(files: dict[str, str]) -> str:
     Args:
         files: A dictionary mapping file paths (e.g., 'main.go') to their string content.
     """
-    with tempfile.TemporaryDirectory() as temp_dir:
-        try:
-            _write_files(temp_dir, files)
-        except WRITE_NAME_ERRORS as e:
-            return f"BUILD FAILED: cannot write the given files: {e}"
-        err = await init_and_tidy(temp_dir)
-        if err:
-            return f"BUILD FAILED: {err}"
-        return await _run_build(temp_dir)
+    return await _run_go_check(
+        files,
+        "build",
+        "BUILD",
+        GO_BUILD_TIMEOUT,
+        "SUCCESS: Code compiled successfully.",
+        "'go build' timed out (possible circular dependency or slow proxy).",
+    )
 
 
 async def run_go_vet(files: dict[str, str]) -> str:
@@ -86,15 +118,14 @@ async def run_go_vet(files: dict[str, str]) -> str:
     Args:
         files: A dictionary mapping file paths (e.g., 'main.go') to their string content.
     """
-    with tempfile.TemporaryDirectory() as temp_dir:
-        try:
-            _write_files(temp_dir, files)
-        except WRITE_NAME_ERRORS as e:
-            return f"VET FAILED: cannot write the given files: {e}"
-        err = await init_and_tidy(temp_dir)
-        if err:
-            return f"VET FAILED: {err}"
-        return await _run_vet(temp_dir)
+    return await _run_go_check(
+        files,
+        "vet",
+        "VET",
+        GO_VET_TIMEOUT,
+        "SUCCESS: Code passed go vet.",
+        "'go vet' timed out.",
+    )
 
 
 register_tool(

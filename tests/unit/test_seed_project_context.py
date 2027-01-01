@@ -216,3 +216,21 @@ def test_chunking_text_after_an_oversized_paragraph_starts_a_fresh_chunk():
 
     assert chunks[-1].endswith("after")
     assert all(len(c) <= 900 for c in chunks)
+
+
+def test_seed_does_not_duplicate_top_level_rules_or_workflows(tmp_path):
+    root = tmp_path / "delta"
+    (root / ".agents" / "rules").mkdir(parents=True)
+    (root / ".agents" / "workflows").mkdir(parents=True)
+    (root / ".agents" / "rules" / "style.md").write_text("rule body")
+    (root / ".agents" / "workflows" / "deploy.md").write_text("workflow body")
+
+    with patch.object(mcp_server.vector_db, "add_documents") as add:
+        out = mcp_server.seed_project_files(str(root))
+
+    assert "Indexed 2 files" in out
+    ids = [c.args[3][0] for c in add.call_args_list]
+    assert ids == [
+        "delta:file:.agents::rules::style.md#0",
+        "delta:file:.agents::workflows::deploy.md#0",
+    ]

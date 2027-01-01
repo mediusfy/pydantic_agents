@@ -176,9 +176,11 @@ class BridgeAgent:
     def _hook_tool(self, tool) -> None:
         """Replace ``tool.function`` (or legacy ``tool.func``) with a version that runs pre/post tool hooks."""
         attr = "function" if callable(getattr(tool, "function", None)) else "func"
-        original_func = getattr(tool, attr, None)
-        if not callable(original_func):
+        current_func = getattr(tool, attr, None)
+        if not callable(current_func):
             return
+        # Unwrap any prior BridgeAgent hook so creating multiple BridgeAgents never stacks wrappers.
+        original_func = getattr(current_func, "_agy_original_func", current_func)
 
         async def hooked_tool(run_context, *args, **kwargs):
             payload = {"tool": tool.name, "args": args, "kwargs": kwargs}
@@ -200,6 +202,7 @@ class BridgeAgent:
 
             return tool_result
 
+        hooked_tool._agy_original_func = original_func  # type: ignore[attr-defined]
         setattr(tool, attr, hooked_tool)
         if hasattr(tool, "_is_async"):
             tool._is_async = True

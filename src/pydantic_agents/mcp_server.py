@@ -861,8 +861,6 @@ _SEED_SKIP_DIRS = frozenset(
 def _seed_patterns(root: str) -> list[str]:
     join = os.path.join
     return [
-        join(root, _AGENTS_DIR, "rules", "*.md"),
-        join(root, _AGENTS_DIR, "workflows", "*.md"),
         join(root, _AGENTS_DIR, "rules", "**", "*.md"),
         join(root, _AGENTS_DIR, "workflows", "**", "*.md"),
         join(root, "**", "ARCHITECTURE*.md"),
@@ -893,12 +891,15 @@ def _seed_files(root: str) -> list[tuple[str, str]]:
     """
     real_root = Path(root).resolve()
     found: list[tuple[str, str]] = []
+    seen: set[Path] = set()
     for pattern in _seed_patterns(root):
         for fp in glob.glob(pattern, recursive=True):
             rel = os.path.relpath(fp, root)
             if not os.path.isfile(fp) or _SEED_SKIP_DIRS.intersection(rel.split(os.sep)):
                 continue
-            if Path(fp).resolve().is_relative_to(real_root):
+            resolved = Path(fp).resolve()
+            if resolved.is_relative_to(real_root) and resolved not in seen:
+                seen.add(resolved)
                 found.append((fp, rel))
     return found
 

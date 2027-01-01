@@ -65,9 +65,13 @@ def search_pattern_in_content(ctx: RunContext[Any], pattern: str, content: str) 
         pattern: The regex pattern to search for.
         content: The actual multiline text content to search inside.
     """
+    try:
+        compiled = re.compile(pattern)
+    except re.error as e:
+        return [{"error": f"Invalid regex pattern: {e}"}]
     results = []
     for i, line in enumerate(content.splitlines(), 1):
-        if re.search(pattern, line):
+        if compiled.search(line):
             results.append({"line": i, "content": line.strip()})
     return results
 
