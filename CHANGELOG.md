@@ -14,6 +14,7 @@ fresh **Unreleased** section above it.
 - Use pinned Docker Official Images from ECR Public and the builtin Docker builder so image smoke tests do not depend on Docker Hub credentials or evictable mirror caches.
 
 ### Fixed
+- Scope `ImplementationStage` and `QualityGateStage` to each blueprint (`docs_update`, `quick_backend`, `langgraph_quick`, `security_review`) so docs/backend-only/security-only runs do not invoke unrelated agents or fail on empty artifacts.
 - Prevent `BridgeAgent` from stacking tool wrappers across instances (#140).
 - Reap timed-out `rg` subprocesses in `search_codebase` and handle invalid regex patterns in `search_pattern_in_content` (#140).
 - Deduplicate `.agents/rules` and `.agents/workflows` glob patterns in `_seed_patterns` / `_seed_files` (#140).

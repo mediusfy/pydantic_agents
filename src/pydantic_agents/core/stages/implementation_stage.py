@@ -334,22 +334,28 @@ class ImplementationStage(StageRunner):
 
         A retry after a test failure re-runs the backend only; a retry after a gate rejection (review, security,
         quality gate, validation) re-runs the frontend and database agents too, since their files were judged.
+        Blueprint-scoped runs limit generation to the agents the blueprint declares.
         """
+        blueprint = run.config.blueprint
+        docs_prompt = f"Generate API docs and README for: {run.config.requirement or ''}"
+        if blueprint == "docs_update":
+            return [("docs", self._run_tagged(run, "docs", docs_prompt))]
+
+        backend_only = blueprint in ("quick_backend", "langgraph_quick")
         failure = run.state.failure_report
         rerun_all = run.is_retry and failure is not None and failure.source != "test_suite"
         tasks: list[tuple[str, Any]] = []
         for idx, us in enumerate(run.state.user_stories or []):
             tasks.append(("backend", self._run_backend(run, us, idx)))
-            if not run.is_retry or rerun_all:
+            if not backend_only and (not run.is_retry or rerun_all):
                 tasks.append(("frontend", self._run_frontend(run, us)))
                 tasks.append(("database", self._run_database(run, us)))
 
-        if not run.is_retry:
+        if not run.is_retry and not backend_only:
             stories = run.state.user_stories or []
             devops_prompt = "Generate CI/CD pipelines and Docker Compose for these stories:\n" + "\n".join(
                 f"- {us.id}: {us.title}" for us in stories
             )
-            docs_prompt = f"Generate API docs and README for: {run.config.requirement or ''}"
             tasks.append(("devops", self._run_tagged(run, "devops", devops_prompt)))
             tasks.append(("docs", self._run_tagged(run, "docs", docs_prompt)))
         return tasks
@@ -433,8 +439,9 @@ class ImplementationStage(StageRunner):
             return state
 
         # ── Test phase ──────────────────────────────────────────────────────
-        artifacts, failed_stories = await self._run_test_phase(run, artifacts)
-        _record_test_outcome(state, failed_stories, len(state.user_stories or []), run.test_output)
+        if config.blueprint != "docs_update":
+            artifacts, failed_stories = await self._run_test_phase(run, artifacts)
+            _record_test_outcome(state, failed_stories, len(state.user_stories or []), run.test_output)
 
         state.artifacts = artifacts
         state.stage = "implementation"
