@@ -94,7 +94,7 @@ def _is_server_tree(target_root: Path) -> bool:
 class MergeStage(StageRunner):
     """Applies generated artifacts from `generated-app/{project}/` into the real project tree."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.result = MergeResult()
         self._pending_index: list[tuple[str, str, str]] = []
 

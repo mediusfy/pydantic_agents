@@ -20,6 +20,7 @@ fresh **Unreleased** section above it.
 - Deduplicate `.agents/rules` and `.agents/workflows` glob patterns in `_seed_patterns` / `_seed_files` (#140).
 
 ### Changed
+- Add explicit return type annotations to `AgentRegistry.__init__`, `MergeStage.__init__`, and `PydanticAIAgentProvider` inner coroutines to resolve `mypy` unchecked-annotation notes.
 - Replace hardcoded local macOS path in `PROJECT_ROOTS` with configurable `Settings.project_roots` / `resolve_target_root`.
 - Consolidate `go build` / `go vet` subprocess execution in `core/tools/gobuild.py` and shared stage-span boilerplate in `core/pipeline/langgraph/nodes.py` (#140).
 

@@ -263,7 +263,7 @@ class PydanticAIAgentProvider(AgentProviderPort):
             retry=retry_if_exception(is_transient_error),
             reraise=True,
         )
-        async def _run_with_retry():
+        async def _run_with_retry() -> Any:
             kwargs: dict[str, Any] = {"usage_limits": usage_limits(agent_name, pipeline_usage=pipe_usage)}
             if (ms := run_model_settings(agent_name)) is not None:
                 agent_ms = getattr(agent, "model_settings", None)  # pydantic_ai's Agent(model_settings=...)
@@ -278,8 +278,8 @@ class PydanticAIAgentProvider(AgentProviderPort):
                 kwargs["model"] = counter
             return await asyncio.wait_for(agent.run(prompt, **kwargs), timeout=timeout_seconds)
 
-        async def _traced():
-            tags = {
+        async def _traced() -> Any:
+            tags: dict[str, Any] = {
                 "langfuse.session.id": run_id_var.get() or "",
                 "langfuse.trace.name": f"pydantic-agents/{agent_name}",
             }

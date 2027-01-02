@@ -29,7 +29,7 @@ STRUCTURED_ONLY = frozenset(STRUCTURED_CONTRACTS)
 
 
 class AgentRegistry:
-    def __init__(self):
+    def __init__(self) -> None:
         self._agents: dict[str, tuple[Agent[Any, Any], list[str], Callable | None, Callable | None]] = {}
         # capability -> ordered list of agent names that claim it.
         # Multiple owners are *allowed* but query() will refuse to pick for you;
