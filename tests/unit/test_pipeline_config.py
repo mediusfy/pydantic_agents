@@ -82,6 +82,12 @@ def test_resolve_target_root_uses_settings_override_without_hardcoded_local_path
     assert "rufkis" not in PROJECT_ROOTS
     assert PipelineConfig(project="rufkis").target_root == "rufkis"
 
-    monkeypatch.setattr(settings, "project_roots", {"rufkis": "/srv/workspaces/rufkis"})
-    assert PipelineConfig(project="rufkis").target_root == "/srv/workspaces/rufkis"
     assert PipelineConfig(project="default").target_root == "."
+
+    monkeypatch.setattr(
+        settings,
+        "project_roots",
+        {"rufkis": "/srv/workspaces/rufkis", "default": "/srv/workspaces/default"},
+    )
+    assert PipelineConfig(project="rufkis").target_root == "/srv/workspaces/rufkis"
+    assert PipelineConfig(project="default").target_root == "/srv/workspaces/default"
