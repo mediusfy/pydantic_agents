@@ -191,8 +191,22 @@ class QualityGateStage(StageRunner):
 
         artifacts = state.artifacts
         state.stage = "quality_gate"
+        blueprint = config.blueprint
 
         if not artifacts:
+            if blueprint == "security_review" and (state.requirement or "").strip():
+                findings = await self._security(state, config, state.requirement, "")
+                if findings is not None:
+                    return _reject(
+                        state,
+                        "security_audit",
+                        "security",
+                        "Security audit failed. Resolve these findings: \n" + "\n".join(findings),
+                    )
+                state.approved = True
+                state.feedback = None
+                state.failure_report = None
+                return state
             # Nothing was generated (every implementation agent failed): there is nothing to approve, and the SRE
             # agent's own output must not stand in for the code.
             return _reject(
@@ -219,9 +233,10 @@ class QualityGateStage(StageRunner):
             return _reject(state, "quality_gate_validation", "compilation", "\n".join(report.failures()))
         verification = report.as_prompt()
 
-        await self._run_sre(state, config, artifacts)
+        if blueprint not in ("docs_update", "quick_backend", "langgraph_quick", "security_review"):
+            await self._run_sre(state, config, artifacts)
 
-        gates = (
+        all_gates = (
             (
                 "security",
                 "security_audit",
@@ -231,6 +246,9 @@ class QualityGateStage(StageRunner):
             ),
             ("quality_gate", "quality_gate_agent", "quality_check", "", self._quality),
             ("review", "review_agent", "review_rejection", "", self._review),
+        )
+        gates: tuple[tuple[str, str, str, str, Any], ...] = (
+            tuple(g for g in all_gates if g[0] == "security") if blueprint == "security_review" else all_gates
         )
         batches = _batches(artifacts)
         logger.info("Reviewing %d artifacts in %d batch(es)", len(artifacts), len(batches))
