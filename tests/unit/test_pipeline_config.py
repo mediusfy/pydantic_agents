@@ -73,3 +73,15 @@ class TestFrameworkValidation:
     def test_blueprint_spec_requires_stages(self):
         with pytest.raises(ValueError, match="requires 'stages'"):
             BlueprintSpec(name="empty", description="d", framework="legacy", stages=[])
+
+
+def test_resolve_target_root_uses_settings_override_without_hardcoded_local_paths(monkeypatch):
+    from pydantic_agents.core.pipeline.config import PROJECT_ROOTS, PipelineConfig
+    from pydantic_agents.core.settings import settings
+
+    assert "rufkis" not in PROJECT_ROOTS
+    assert PipelineConfig(project="rufkis").target_root == "rufkis"
+
+    monkeypatch.setattr(settings, "project_roots", {"rufkis": "/srv/workspaces/rufkis"})
+    assert PipelineConfig(project="rufkis").target_root == "/srv/workspaces/rufkis"
+    assert PipelineConfig(project="default").target_root == "."

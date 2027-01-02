@@ -51,10 +51,20 @@ class BlueprintSpec(BaseModel):
 
 
 # ── Project → Target Directory Mappings ───────────────────────────────────
+# Keep only portable defaults here; machine- or environment-specific paths belong in Settings.project_roots.
 PROJECT_ROOTS: dict[str, str] = {
     "default": ".",
-    "rufkis": "/Users/jocham/programming/projects/mediusfy/platform/kube/view",
 }
+
+
+def resolve_target_root(project: str) -> str:
+    """Resolve ``project`` to its configured workspace root, falling back to ``PROJECT_ROOTS`` or ``project``."""
+    from pydantic_agents.core.settings import settings
+
+    configured = settings.project_roots.get(project)
+    if configured:
+        return configured
+    return PROJECT_ROOTS.get(project, project)
 
 
 # ── Blueprint Catalog ─────────────────────────────────────────────────────
@@ -127,7 +137,7 @@ class PipelineConfig:
             raise ValueError(
                 f"Invalid project name {self.project!r}: letters, digits, '_', '.' and '-' only (at most 64 characters)"
             )
-        self.target_root = PROJECT_ROOTS.get(self.project, self.project)
+        self.target_root = resolve_target_root(self.project)
         self._validate_blueprint()
 
     def _validate_blueprint(self):
