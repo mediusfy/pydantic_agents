@@ -770,20 +770,21 @@ async def scaffold_and_build_service(
     if name_err:
         return f"Error: {name_err}"
     requirement = requirement or f"Build a {service_name} service for {bounded_context} bounded context."
-    if background:
-        from pydantic_agents.core.pipeline_jobs import submit_pipeline_run
-
-        run_id = await submit_pipeline_run(service_name, requirement, blueprint="new_feature")
-        return (
-            f"Service '{service_name}' scaffolding pipeline submitted in the background (run_id='{run_id}').\n"
-            f"Poll for completion with: check_pipeline_status(run_id='{run_id}')"
-        )
     with logfire.span(
         "mcp.scaffold_service",
         service_name=service_name,
         bounded_context=bounded_context,
+        background=background,
         _level="info",
     ):
+        if background:
+            from pydantic_agents.core.pipeline_jobs import submit_pipeline_run
+
+            run_id = await submit_pipeline_run(service_name, requirement, blueprint="new_feature")
+            return (
+                f"Service '{service_name}' scaffolding pipeline submitted in the background (run_id='{run_id}').\n"
+                f"Poll for completion with: check_pipeline_status(run_id='{run_id}')"
+            )
         from pydantic_agents.core.pipeline.config import PipelineConfig
         from pydantic_agents.core.pipeline.factory import build_pipeline
 
