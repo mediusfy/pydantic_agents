@@ -12,6 +12,7 @@ from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Model-name prefixes that identify a provider's own models, and the default used when an agent's configured name
@@ -100,6 +101,8 @@ class Settings(BaseSettings):
 
     # Pipeline Configuration
     output_dir: Path = Path("./generated-app")
+    # Optional mapping of project name -> local workspace path (overrides PROJECT_ROOTS in pipeline config).
+    project_roots: dict[str, str] = Field(default_factory=dict)
     # Directories the MCP tool seed_project_context may read, separated by os.pathsep (":" on Linux/macOS). Empty means
     # only output_dir. scripts/seed_projects.py is not restricted: it seeds clones it made itself.
     seed_roots: str = ""
