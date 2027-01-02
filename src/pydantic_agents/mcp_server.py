@@ -753,24 +753,41 @@ async def modify_existing_code(change_description: str, codebase_path: str = "")
 
 
 @mcp.tool()
-async def scaffold_and_build_service(service_name: str, bounded_context: str, requirement: str = "") -> str:
+async def scaffold_and_build_service(
+    service_name: str,
+    bounded_context: str,
+    requirement: str = "",
+    background: bool = False,
+) -> str:
     """
     Scaffold and build a new backend service from scratch using the full Orgitration pipeline.
     This runs the BA → Advisory → Implementation → Test → SRE → Review pipeline.
+
+    Pass ``background=True`` (or call ``run_orchestration_pipeline``) to submit asynchronously and poll with
+    ``check_pipeline_status`` instead of holding the MCP request open for 10+ minutes.
     """
     name_err = _check_project_name(service_name)
     if name_err:
         return f"Error: {name_err}"
+    requirement = requirement or f"Build a {service_name} service for {bounded_context} bounded context."
     with logfire.span(
         "mcp.scaffold_service",
         service_name=service_name,
         bounded_context=bounded_context,
+        background=background,
         _level="info",
     ):
+        if background:
+            from pydantic_agents.core.pipeline_jobs import submit_pipeline_run
+
+            run_id = await submit_pipeline_run(service_name, requirement, blueprint="new_feature")
+            return (
+                f"Service '{service_name}' scaffolding pipeline submitted in the background (run_id='{run_id}').\n"
+                f"Poll for completion with: check_pipeline_status(run_id='{run_id}')"
+            )
         from pydantic_agents.core.pipeline.config import PipelineConfig
         from pydantic_agents.core.pipeline.factory import build_pipeline
 
-        requirement = requirement or f"Build a {service_name} service for {bounded_context} bounded context."
         config = PipelineConfig(
             project=service_name,
             step="all",

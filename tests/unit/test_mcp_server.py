@@ -103,6 +103,39 @@ async def test_scaffold_and_build_service_validates_name_and_uses_build_pipeline
     assert "billing-svc" in ok
     assert not ok.startswith("Error:")
 
+    with patch(
+        "pydantic_agents.core.pipeline_jobs.submit_pipeline_run",
+        new=AsyncMock(return_value="pipe_000000000099"),
+    ) as submit:
+        bg = await scaffold_and_build_service("billing-svc", "billing", background=True)
+    submit.assert_awaited_once_with(
+        "billing-svc",
+        "Build a billing-svc service for billing bounded context.",
+        blueprint="new_feature",
+    )
+    assert "pipe_000000000099" in bg
+    assert "check_pipeline_status" in bg
+
+
+@pytest.mark.asyncio
+async def test_scaffold_and_build_service_background_forwards_explicit_requirement():
+    with patch(
+        "pydantic_agents.core.pipeline_jobs.submit_pipeline_run",
+        new=AsyncMock(return_value="pipe_000000000100"),
+    ) as submit:
+        bg = await scaffold_and_build_service(
+            "billing-svc",
+            "billing",
+            requirement="Add invoice webhook handler",
+            background=True,
+        )
+    submit.assert_awaited_once_with(
+        "billing-svc",
+        "Add invoice webhook handler",
+        blueprint="new_feature",
+    )
+    assert "pipe_000000000100" in bg
+
 
 @pytest.fixture
 def waiting_proj_run(monkeypatch):
