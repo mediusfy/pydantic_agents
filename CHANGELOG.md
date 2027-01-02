@@ -27,6 +27,7 @@ fresh **Unreleased** section above it.
 - Remove unused `HumanInTheLoopGate` (`core/gates.py`) and its unit test (#140).
 
 ### Added
+- Add `background: bool = False` option to `scaffold_and_build_service` so MCP callers can submit scaffolding runs asynchronously via `submit_pipeline_run`.
 - Add read-only `production_impact` agent (`run_production_impact`) to assess PR-to-deployment and incident/health correlations from caller-supplied records (#141).
 - Expose Devbox recommendations and execution advice through a separate MCP tool for clients without general delegation (#139).
 - Compare pre-allocation, active and current Hetzner inventory for the supervised Devbox expiry drill (#137).
