@@ -88,7 +88,21 @@ async def test_security_review_blueprint_audits_requirement_without_artifacts(mo
 
 
 @pytest.mark.asyncio
-async def test_docs_update_quality_gate_skips_sre_and_security(monkeypatch):
+async def test_security_review_blueprint_rejects_when_findings_returned(monkeypatch):
+    stage = QualityGateStage()
+    monkeypatch.setattr(stage, "_security", AsyncMock(return_value=["Hardcoded token found"]))
+
+    state = PipelineState(run_id="r1", stage="init", requirement="Audit auth flow for SSRF")
+    out = await stage.run(state, PipelineConfig(blueprint="security_review", requirement="Audit auth flow for SSRF"))
+
+    assert out.approved is False
+    assert out.failure_report is not None
+    assert out.failure_report.source == "security_audit"
+    assert "Hardcoded token found" in out.failure_report.trace
+
+
+@pytest.mark.asyncio
+async def test_security_review_blueprint_with_artifacts_runs_only_security(monkeypatch):
     stage = QualityGateStage()
     sre_mock = AsyncMock()
     sec_mock = AsyncMock(return_value=None)
@@ -111,13 +125,50 @@ async def test_docs_update_quality_gate_skips_sre_and_security(monkeypatch):
     state = PipelineState(
         run_id="r1",
         stage="implementation",
-        requirement="Update docs",
-        artifacts=[Artifact(agent_name="docs", files={"README.md": "# Docs"})],
+        requirement="Audit service",
+        artifacts=[Artifact(agent_name="backend", files={"main.go": "package main\n"})],
     )
-    out = await stage.run(state, PipelineConfig(blueprint="docs_update", requirement="Update docs"))
+    out = await stage.run(state, PipelineConfig(blueprint="security_review", requirement="Audit service"))
 
     assert out.approved is True
     sre_mock.assert_not_awaited()
-    sec_mock.assert_not_awaited()
+    sec_mock.assert_awaited_once()
+    qg_mock.assert_not_awaited()
+    rev_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blueprint", ["docs_update", "quick_backend"])
+async def test_docs_and_quick_backend_quality_gate_skip_sre_and_run_all_gates(monkeypatch, blueprint):
+    stage = QualityGateStage()
+    sre_mock = AsyncMock()
+    sec_mock = AsyncMock(return_value=None)
+    qg_mock = AsyncMock(return_value=None)
+    rev_mock = AsyncMock(return_value=None)
+
+    monkeypatch.setattr(stage, "_run_sre", sre_mock)
+    monkeypatch.setattr(stage, "_security", sec_mock)
+    monkeypatch.setattr(stage, "_quality", qg_mock)
+    monkeypatch.setattr(stage, "_review", rev_mock)
+    monkeypatch.setattr(
+        "pydantic_agents.core.stages.quality_gate_stage.CodeValidator.run_all_async",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "pydantic_agents.core.stages.quality_gate_stage.verify_artifacts",
+        AsyncMock(return_value=VerificationReport(skipped=True)),
+    )
+
+    state = PipelineState(
+        run_id="r1",
+        stage="implementation",
+        requirement="Update",
+        artifacts=[Artifact(agent_name="docs", files={"README.md": "# Docs"})],
+    )
+    out = await stage.run(state, PipelineConfig(blueprint=blueprint, requirement="Update"))
+
+    assert out.approved is True
+    sre_mock.assert_not_awaited()
+    sec_mock.assert_awaited_once()
     qg_mock.assert_awaited_once()
     rev_mock.assert_awaited_once()

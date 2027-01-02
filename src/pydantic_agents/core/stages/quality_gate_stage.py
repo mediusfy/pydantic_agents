@@ -247,13 +247,9 @@ class QualityGateStage(StageRunner):
             ("quality_gate", "quality_gate_agent", "quality_check", "", self._quality),
             ("review", "review_agent", "review_rejection", "", self._review),
         )
-        gates: tuple[tuple[str, str, str, str, Any], ...]
-        if blueprint == "security_review":
-            gates = all_gates[:1]
-        elif blueprint == "docs_update":
-            gates = all_gates[1:]
-        else:
-            gates = all_gates
+        gates: tuple[tuple[str, str, str, str, Any], ...] = (
+            tuple(g for g in all_gates if g[0] == "security") if blueprint == "security_review" else all_gates
+        )
         batches = _batches(artifacts)
         logger.info("Reviewing %d artifacts in %d batch(es)", len(artifacts), len(batches))
         # The three gates are independent, so they run side by side (each still walks its batches in order); the
